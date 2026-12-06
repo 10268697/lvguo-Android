@@ -29,7 +29,7 @@ import java.util.List;
 
 /**
  * 设置（手机版两级结构）：
- * - 一级：本页是一列分类入口（图标 + 标题 + 当前值摘要 + 箭头），如「播放 1080P >」。
+ * - 一级：本页是一列分类入口（图标 + 4 字标题 + 箭头，单行），如「播放设置 >」。
  * - 二级：点分类用 host.openList 压栈打开 SectionPage，顶部「返回」+ 该分类的设置项；
  *   系统返回键逐层回退（RootActivity.closeOverlay 的页面栈）。
  * - 设置项枚举仍弹 TvDialog 二级选择框，选完原地刷新数值。
@@ -85,7 +85,7 @@ public class SettingsPage extends Page {
         return root;
     }
 
-    /** 一级入口：图标 + 标题（下带当前值摘要）+ 右箭头。 */
+    /** 一级入口：图标 + 标题（单行）+ 右箭头。 */
     private View entryRow(Section sec) {
         LinearLayout row = Ui.row(ctx);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -95,18 +95,11 @@ public class SettingsPage extends Page {
         Ui.padding(row, 16, 0, 14, 0);
         IconView ic = new IconView(ctx, sec.icon, 24);
         row.addView(ic, Ui.lp(Ui.dp(ctx, 24), Ui.dp(ctx, 24)));
-        LinearLayout text = Ui.column(ctx);
-        LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1); tl.leftMargin = Ui.dp(ctx, 16);
-        text.setMinimumWidth(0);
-        row.addView(text, tl);
         TextView title = Ui.text(ctx, sec.title, 17, Ui.TEXT, true);
         title.setSingleLine(true);
-        text.addView(title, Ui.lp(-2, -2));
-        TextView summary = Ui.text(ctx, sec.summary(), 13, Ui.TEXT_3, false);
-        summary.setSingleLine(true);
-        summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams sl = Ui.lp(-1, -2); sl.topMargin = Ui.dp(ctx, 3);
-        text.addView(summary, sl);
+        LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1); tl.leftMargin = Ui.dp(ctx, 16);
+        title.setMinimumWidth(0);
+        row.addView(title, tl);
         IconView chev = new IconView(ctx, IconView.CHEVRON_RIGHT, 16);
         chev.setColor(Ui.TEXT_3);
         LinearLayout.LayoutParams cl = Ui.lp(Ui.dp(ctx, 16), Ui.dp(ctx, 16)); cl.leftMargin = Ui.dp(ctx, 10);
@@ -116,7 +109,6 @@ public class SettingsPage extends Page {
             row.setBackground(Ui.round(ctx, f ? Ui.FOCUS_FILL : Ui.FILL_2, 14));
             ic.setColor(f ? Ui.ON_FOCUS : Ui.ACCENT_TEXT);
             title.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
-            summary.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT_3);
             chev.setColor(f ? Ui.ON_FOCUS : Ui.TEXT_3);
         };
         paint.run();
@@ -137,7 +129,7 @@ public class SettingsPage extends Page {
     private void buildSections() {
         sections.clear();
 
-        Section play = new Section("play", "播放", IconView.PLAY_CIRCLE, null);
+        Section play = new Section("play", "播放设置", IconView.PLAY_CIRCLE, null);
         play.items.add(new Item("resume", "启动续播", () -> RESUME_LABEL[resumeMode()], row ->
                 TvDialog.choose(host, "启动续播", null, RESUME_LABEL, resumeMode(), row, i -> {
                     App.prefs().edit().putInt("resume_on_launch", i).apply(); refreshRows(); })));
@@ -152,7 +144,7 @@ public class SettingsPage extends Page {
                         on -> App.prefs().edit().putBoolean("speed_lock", on).apply())));
         sections.add(play);
 
-        Section danmaku = new Section("danmaku", "弹幕", IconView.DANMAKU, null);
+        Section danmaku = new Section("danmaku", "弹幕设置", IconView.DANMAKU, null);
         danmaku.items.add(new Item("dm_on", "弹幕显示", () -> DanmakuView.enabled() ? "开启" : "关闭", row ->
                 choiceOnOff(row, "弹幕显示", null, DanmakuView.enabled(), on -> App.prefs().edit().putBoolean("dm_on", on).apply())));
         danmaku.items.add(new Item("dm_density", "弹幕密度", () -> DanmakuView.DENSITY_LABELS[DanmakuView.densityIndex()], row ->
@@ -173,7 +165,7 @@ public class SettingsPage extends Page {
         buildCareSections();
 
         // 偏好（原「外观」）：主题选「按时间段」后接着选时间段（二级），不再单独占一行
-        Section look = new Section("look", "偏好", IconView.SLIDERS, null);
+        Section look = new Section("look", "偏好设置", IconView.SLIDERS, null);
         look.items.add(new Item("theme", "界面主题", () -> Ui.savedMode() == Ui.MODE_SCHEDULE ? "按时间段 · " + Ui.darkWindowLabel() : THEME_LABEL[Ui.savedMode()], row ->
                 TvDialog.choose(host, "界面主题", null, THEME_LABEL, Ui.savedMode(), row, i -> {
                     if (i == Ui.MODE_SCHEDULE) { chooseWindow(row); return; }
@@ -200,7 +192,7 @@ public class SettingsPage extends Page {
         sections.add(look);
 
         // 数据：缓存、观看记录各一行，清理操作都在二级菜单里
-        Section storage = new Section("storage", "数据", IconView.STORAGE, null);
+        Section storage = new Section("storage", "数据设置", IconView.STORAGE, null);
         storage.items.add(new Item("cache", "缓存占用", () -> cacheTotal, row -> App.io().execute(() -> {
             long v = VideoCache.usedBytes(App.ctx()), im = ImageLoader.diskBytes();
             host.runOnUiThread(() -> ink.pengfei.lvguo.ui.widget.DetailPanel.show(host, new ink.pengfei.lvguo.ui.widget.DetailPanel.Spec()
@@ -245,7 +237,7 @@ public class SettingsPage extends Page {
         }));
         // 账号不放在设置里：退出在「我的」页右上角
 
-        Section about = new Section("about", "关于", IconView.INFO, "APK 从分发渠道更新 · Core 从官方更新");
+        Section about = new Section("about", "关于软件", IconView.INFO, "APK 从分发渠道更新 · Core 从官方更新");
         String v = ""; try { v = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
         final String version = v.split("-")[0];
         about.items.add(new Item("core_channel", "自动更新",
@@ -342,7 +334,7 @@ public class SettingsPage extends Page {
     private void afterRestChange() { refreshRows(); RestMode.enforce(host); }
 
     private void buildCareSections() {
-        Section care = new Section("care", "提醒", IconView.HISTORY,
+        Section care = new Section("care", "提醒设置", IconView.HISTORY,
                 "仅在播放时提示。");
         care.items.add(new Item("care_remind", "久看提醒", () -> WatchCare.remindOn() ? "开启" : "关闭", row ->
                 choiceOnOff(row, "久看提醒", "连续观看每满 1 小时提示一次",
@@ -356,7 +348,7 @@ public class SettingsPage extends Page {
         }));
         sections.add(care);
 
-        Section rest = new Section("rest", "休息", IconView.MOON,
+        Section rest = new Section("rest", "休息设置", IconView.MOON,
                 "休息时段内无法使用应用。");
         rest.items.add(new Item("rest_on", "强制休息", () -> RestMode.enabled() ? "开启" : "关闭", row -> {
             if (restLocked()) return;
@@ -498,20 +490,8 @@ public class SettingsPage extends Page {
         }
     }
 
-    /** 一级入口的摘要值随二级页修改同步刷新。 */
-    private void refreshEntries() {
-        for (View v : entryViews) {
-            Object tag = v.getTag();
-            if (tag == null || !(v instanceof LinearLayout)) continue;
-            LinearLayout row = (LinearLayout) v;
-            LinearLayout text = (LinearLayout) row.getChildAt(1);
-            if (text == null || text.getChildCount() < 2) continue;
-            for (Section sec : sections) if (sec.key.equals(tag)) {
-                ((TextView) text.getChildAt(1)).setText(sec.summary());
-                break;
-            }
-        }
-    }
+    /** 一级入口已改为「图标 + 标题」单行，不再显示摘要，无需同步刷新。 */
+    private void refreshEntries() { /* no-op: 一级入口不再显示当前值摘要 */ }
 
     private void refreshCache() {
         App.io().execute(() -> {
