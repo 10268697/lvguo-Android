@@ -15,3 +15,14 @@ hosts/android-tv/app/build/
 hosts/android-tv/jniLibs/
 hosts/android-tv/third_party/hgtv_media3_dependencies/
 !hosts/android-tv/third_party/hgtv_media3_dependencies/artifacts.json
+
+# 手机版宿主：排除编译产物与生成的 JNI 库，保留源码与编译依赖
+hosts/android-mobile/build/
+hosts/android-mobile/out/
+hosts/android-mobile/.gradle/
+hosts/android-mobile/jniLibs/
+hosts/android-mobile/third_party/hgtv_media3_dependencies/
+!hosts/android-mobile/third_party/hgtv_media3_dependencies/artifacts.json
+
+__pycache__/
+*.pyc
