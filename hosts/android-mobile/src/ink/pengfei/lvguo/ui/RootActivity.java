@@ -195,8 +195,17 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     /** 手机版系统栏统一入口：刷剧页普通状态栏/导航栏（非沉浸）；其它页面 edge-to-edge 透明沉浸。 */
     private void applyImmersive() {
-        if (mCur == TAB_FEED) Ui.applyOpaqueSystemBars(this);
+        boolean feed = mCur == TAB_FEED;
+        if (feed) Ui.applyOpaqueSystemBars(this);
         else Ui.applyEdgeToEdge(this);
+        // 刷剧页是非沉浸系统栏：系统已把内容区放到状态栏下方，这里必须把顶部 margin 归零，
+        // 否则会再让出一次 statusBarHeight，露出浅色底形成状态栏下的白条，视频铺不到状态栏下沿。
+        // 其它页面走透明沉浸，内容铺到系统栏下，仍需保留顶部 margin 避让状态栏图标。
+        if (mContent != null && mContent.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mContent.getLayoutParams();
+            int top = feed ? 0 : Ui.statusBarHeight(this);
+            if (lp.topMargin != top) { lp.topMargin = top; mContent.setLayoutParams(lp); }
+        }
     }
 
     private void buildShell() {
