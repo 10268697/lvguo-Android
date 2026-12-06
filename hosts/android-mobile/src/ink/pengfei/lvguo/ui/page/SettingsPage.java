@@ -28,10 +28,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 设置（tvOS 双栏）：左侧分类，右侧该分类的设置项。
- * - 焦点移到某个分类即切换右侧内容；右键进入设置项，左键回到分类；
- * - 枚举类设置一律弹出二级选择框（不再「按一下变一次」），选完焦点回到原行；
- * - 新增设置只需在 sections() 里加一行，分类会自然变长，不会把页面挤乱。
+ * 设置（手机版两级结构）：
+ * - 一级：本页是一列分类入口（图标 + 标题 + 当前值摘要 + 箭头），如「播放 1080P >」。
+ * - 二级：点分类用 host.openList 压栈打开 SectionPage，顶部「返回」+ 该分类的设置项；
+ *   系统返回键逐层回退（RootActivity.closeOverlay 的页面栈）。
+ * - 设置项枚举仍弹 TvDialog 二级选择框，选完原地刷新数值。
  */
 public class SettingsPage extends Page {
 
@@ -45,6 +46,8 @@ public class SettingsPage extends Page {
     private static final class Section {
         final String key, title, note; final int icon; final List<Item> items = new ArrayList<>();
         Section(String key, String title, int icon, String note) { this.key = key; this.title = title; this.icon = icon; this.note = note; }
+        /** 一级入口右侧的当前值摘要：取第一个设置项的当前值。 */
+        String summary() { return items.isEmpty() || items.get(0).value == null ? "" : items.get(0).value.get(); }
     }
 
     private static final String[] QUALITIES = {"1080p", "720p", "540p", "480p", "360p"};
@@ -53,94 +56,80 @@ public class SettingsPage extends Page {
     private static final String[] RESUME_LABEL = {"询问", "直接继续", "不提示"};
 
     private final List<Section> sections = new ArrayList<>();
-    private final List<LinearLayout> categoryViews = new ArrayList<>();
-    private LinearLayout rows, backRow;
-    private TextView sectionTitle, sectionNote;
-    private ScrollView rightScroll;
-    private int current = 0, navId;
+    private final List<View> entryViews = new ArrayList<>();
+    private int navId;
     private String cacheTotal = "正在统计…", cacheDetail = null;
     private String lastRowKey;
     private boolean rebuildingRows;
 
     @Override protected View build() {
         buildSections();
-        // 手机版：改成单栏 —— 顶部横向分类标签（可横滑）+ 下方全宽设置项。
-        // TV 时代的左侧固定 156dp 分类栏会把窄屏右侧挤到 200dp 出头，导致每行文字竖排、选项看不见。
         FrameLayout root = new FrameLayout(ctx);
-        LinearLayout panes = Ui.column(ctx);
-        root.addView(panes, new FrameLayout.LayoutParams(-1, -1));
-
-        // 顶部分类标签：横向可滑动，每个标签宽度自适应内容，不占满整宽
-        android.widget.HorizontalScrollView tabsScroll = new android.widget.HorizontalScrollView(ctx);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout tabs = Ui.row(ctx);
-        Ui.padding(tabs, 12, 8, 12, 8);
-        tabsScroll.addView(tabs, new FrameLayout.LayoutParams(-2, -1));
-        panes.addView(tabsScroll, Ui.lp(-1, Ui.dp(ctx, 56)));
+        FocusScrollView scroll = new FocusScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        LinearLayout list = Ui.column(ctx);
+        Ui.padding(list, 12, 12, 12, 24);
         for (int i = 0; i < sections.size(); i++) {
-            final int idx = i;
-            Section sec = sections.get(i);
-            LinearLayout cat = Ui.row(ctx);
-            cat.setGravity(Gravity.CENTER);
-            cat.setFocusable(true);
-            cat.setId(View.generateViewId());
-            Ui.padding(cat, 14, 0, 14, 0);
-            IconView ic = new IconView(ctx, sec.icon, 18);
-            cat.addView(ic, Ui.lp(Ui.dp(ctx, 18), Ui.dp(ctx, 18)));
-            TextView label = Ui.text(ctx, sec.title, 15, Ui.TEXT, false);
-            LinearLayout.LayoutParams ll = Ui.lp(-2, -2); ll.leftMargin = Ui.dp(ctx, 6);
-            cat.addView(label, ll);
-            cat.setOnFocusChangeListener((v, has) -> { if (has && current != idx && !rebuildingRows) show(idx); paintCategories(); });
-            cat.setOnKeyListener((v, code, e) -> {
-                if (e.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_DOWN) { focusFirstRow(); return true; }
-                if (e.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT && idx > 0) { categoryViews.get(idx - 1).requestFocus(); return true; }
-                if (e.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_RIGHT && idx < categoryViews.size() - 1) { categoryViews.get(idx + 1).requestFocus(); return true; }
-                return false;
-            });
-            // 触摸点击：直接切分类；遥控器确定键：进入设置项
-            cat.setOnClickListener(v -> {
-                if (current != idx) show(idx);
-                paintCategories();
-                if (!v.isInTouchMode()) focusFirstRow();
-            });
-            LinearLayout.LayoutParams cl = Ui.lp(-2, Ui.dp(ctx, 40)); cl.rightMargin = Ui.dp(ctx, 8);
-            tabs.addView(cat, cl);
-            categoryViews.add(cat);
+            View entry = entryRow(sections.get(i));
+            list.addView(entry, entryLp());
+            entryViews.add(entry);
         }
-
-        // 分隔线
-        View divider = new View(ctx);
-        divider.setBackgroundColor(Ui.SEPARATOR);
-        panes.addView(divider, Ui.lp(-1, 1));
-
-        // 设置项：占满整宽
-        rightScroll = new FocusScrollView(ctx);
-        rightScroll.setVerticalScrollBarEnabled(false);
-        rightScroll.setClipToPadding(false);
-        LinearLayout right = Ui.column(ctx);
-        Ui.padding(right, 16, 16, 16, 32);
-        sectionTitle = Ui.text(ctx, "", 20, Ui.TEXT, true);
-        right.addView(sectionTitle, Ui.lp(-1, -2));
-        sectionNote = Ui.text(ctx, "", 13, Ui.TEXT_3, false);
-        LinearLayout.LayoutParams nl = Ui.lp(-1, -2); nl.topMargin = Ui.dp(ctx, 6);
-        right.addView(sectionNote, nl);
-        rows = Ui.column(ctx);
-        LinearLayout.LayoutParams rl = Ui.lp(-1, -2); rl.topMargin = Ui.dp(ctx, 14);
-        right.addView(rows, rl);
-        rightScroll.addView(right, new FrameLayout.LayoutParams(-1, -2));
-        // column 布局里 weight 分配的是高度：必须 height=0 + weight=1，否则 MATCH_PARENT+weight 会把内容挤没
-        panes.addView(rightScroll, Ui.lp(-1, 0, 1));
-
-        // 焦点围栏：标签左右到头停住，不再跳出页面
-        for (int i = 0; i < categoryViews.size(); i++) {
-            LinearLayout c = categoryViews.get(i);
-            c.setNextFocusLeftId(i == 0 ? c.getId() : categoryViews.get(i - 1).getId());
-            c.setNextFocusRightId(i == categoryViews.size() - 1 ? c.getId() : categoryViews.get(i + 1).getId());
-            c.setNextFocusUpId(c.getId());
-            c.setNextFocusDownId(i < rows.getChildCount() ? rows.getChildAt(i).getId() : c.getId());
+        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        for (int i = 0; i < entryViews.size(); i++) {
+            View v = entryViews.get(i);
+            v.setNextFocusUpId(i == 0 ? v.getId() : entryViews.get(i - 1).getId());
+            v.setNextFocusDownId(i == entryViews.size() - 1 ? v.getId() : entryViews.get(i + 1).getId());
         }
-        show(0);
         return root;
+    }
+
+    /** 一级入口：图标 + 标题（下带当前值摘要）+ 右箭头。 */
+    private View entryRow(Section sec) {
+        LinearLayout row = Ui.row(ctx);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setFocusable(true);
+        row.setId(View.generateViewId());
+        row.setTag(sec.key);
+        Ui.padding(row, 16, 0, 14, 0);
+        IconView ic = new IconView(ctx, sec.icon, 24);
+        row.addView(ic, Ui.lp(Ui.dp(ctx, 24), Ui.dp(ctx, 24)));
+        LinearLayout text = Ui.column(ctx);
+        LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1); tl.leftMargin = Ui.dp(ctx, 16);
+        text.setMinimumWidth(0);
+        row.addView(text, tl);
+        TextView title = Ui.text(ctx, sec.title, 17, Ui.TEXT, true);
+        title.setSingleLine(true);
+        text.addView(title, Ui.lp(-2, -2));
+        TextView summary = Ui.text(ctx, sec.summary(), 13, Ui.TEXT_3, false);
+        summary.setSingleLine(true);
+        summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams sl = Ui.lp(-1, -2); sl.topMargin = Ui.dp(ctx, 3);
+        text.addView(summary, sl);
+        IconView chev = new IconView(ctx, IconView.CHEVRON_RIGHT, 16);
+        chev.setColor(Ui.TEXT_3);
+        LinearLayout.LayoutParams cl = Ui.lp(Ui.dp(ctx, 16), Ui.dp(ctx, 16)); cl.leftMargin = Ui.dp(ctx, 10);
+        row.addView(chev, cl);
+        Runnable paint = () -> {
+            boolean f = row.hasFocus();
+            row.setBackground(Ui.round(ctx, f ? Ui.FOCUS_FILL : Ui.FILL_2, 14));
+            ic.setColor(f ? Ui.ON_FOCUS : Ui.ACCENT_TEXT);
+            title.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
+            summary.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT_3);
+            chev.setColor(f ? Ui.ON_FOCUS : Ui.TEXT_3);
+        };
+        paint.run();
+        row.setOnFocusChangeListener((v, has) -> paint.run());
+        row.setOnClickListener(v -> openSection(sec));
+        return row;
+    }
+
+    private LinearLayout.LayoutParams entryLp() { LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(ctx, 66)); lp.bottomMargin = Ui.dp(ctx, 8); return lp; }
+
+    /** 打开二级分类页：整页压栈，返回键逐层回退。 */
+    private void openSection(Section sec) {
+        host.openList(new SectionPage(sec));
     }
 
     // ------------------------------------------------------------ 内容
@@ -424,32 +413,28 @@ public class SettingsPage extends Page {
         return 1;
     }
 
-    // ------------------------------------------------------------ 渲染
+    // ------------------------------------------------------------ 二级页渲染（SectionPage 复用）
 
-    private void show(int idx) {
-        current = idx;
-        Section sec = sections.get(idx);
-        sectionTitle.setText(sec.title);
-        sectionNote.setText(sec.note == null ? "" : sec.note);
-        sectionNote.setVisibility(sec.note == null ? View.GONE : View.VISIBLE);
+    /** 把某个分类的设置项渲染进容器 rows，并接好上下焦点链。 */
+    private void renderSection(Section sec, LinearLayout rows, TextView title, TextView note, View upTarget) {
+        title.setText(sec.title);
+        note.setText(sec.note == null ? "" : sec.note);
+        note.setVisibility(sec.note == null ? View.GONE : View.VISIBLE);
         rows.removeAllViews();
         for (Item item : sec.items) rows.addView(row(item), rowLp());
-        // 设置项只在行间上下移动；第一行向上回到顶部分类标签，末行向下停住
         List<View> f = new ArrayList<>();
         for (int i = 0; i < rows.getChildCount(); i++) if (rows.getChildAt(i).isFocusable()) f.add(rows.getChildAt(i));
         for (int i = 0; i < f.size(); i++) {
             View r = f.get(i);
-            r.setNextFocusUpId(i == 0 ? categoryViews.get(current).getId() : f.get(i - 1).getId());
+            r.setNextFocusUpId(i == 0 ? upTarget.getId() : f.get(i - 1).getId());
             r.setNextFocusDownId((i == f.size() - 1 ? r : f.get(i + 1)).getId());
             r.setNextFocusRightId(r.getId());
-            r.setNextFocusLeftId(categoryViews.get(current).getId());
+            r.setNextFocusLeftId(r.getId());
         }
-        rightScroll.smoothScrollTo(0, 0);
         if ("storage".equals(sec.key)) refreshCache();
-        paintCategories();
     }
 
-    private LinearLayout.LayoutParams rowLp() { LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(ctx, 54)); lp.bottomMargin = Ui.dp(ctx, 6); return lp; }
+    private LinearLayout.LayoutParams rowLp() { LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(ctx, 56)); lp.bottomMargin = Ui.dp(ctx, 8); return lp; }
 
     private View row(Item item) {
         LinearLayout row = Ui.row(ctx);
@@ -461,7 +446,6 @@ public class SettingsPage extends Page {
         TextView label = Ui.text(ctx, item.label, 17, item.danger ? 0xFFFF6B60 : Ui.TEXT, false);
         label.setSingleLine(true);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        // weight=1 + minWidth=0：窄屏上 label 可收缩，把宽度让给右侧的值，绝不折成竖排
         LinearLayout.LayoutParams lbl = Ui.lp(0, -2, 1);
         label.setMinimumWidth(0);
         row.addView(label, lbl);
@@ -469,7 +453,6 @@ public class SettingsPage extends Page {
         value.setSingleLine(true);
         value.setEllipsize(android.text.TextUtils.TruncateAt.END);
         value.setGravity(Gravity.RIGHT);
-        // 不再用 setMaxWidth(320dp) 硬占位；按内容自适应，最多不超过行宽的一半
         LinearLayout.LayoutParams vl = Ui.lp(-2, -2); vl.leftMargin = Ui.dp(ctx, 10);
         value.setMinimumWidth(0);
         row.addView(value, vl);
@@ -486,70 +469,48 @@ public class SettingsPage extends Page {
             chev.setColor(f ? Ui.ON_FOCUS : Ui.TEXT_3);
         };
         paint.run();
-        row.setOnFocusChangeListener((v, has) -> { paint.run(); paintCategories(); });
-        row.setOnKeyListener((v, code, e) -> {
-            // 手机版：上/下在行间移动由系统按坐标处理；向上到顶回分类标签
-            if (e.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_UP && v.getId() == rows.getChildAt(0).getId()) {
-                categoryViews.get(current).requestFocus(); return true;
-            }
-            return false;
-        });
+        row.setOnFocusChangeListener((v, has) -> paint.run());
         if (item.action != null) row.setOnClickListener(v -> { lastRowKey = item.key; item.action.run(row); });
         return row;
     }
 
-    /** 当前分类：焦点在分类上=实底高亮；焦点在右侧=淡主题色底，告诉用户「正在看这一类」。 */
-    private void paintCategories() {
-        for (int i = 0; i < categoryViews.size(); i++) {
-            LinearLayout cat = categoryViews.get(i);
-            boolean f = cat.hasFocus(), sel = i == current;
-            cat.setBackground(f ? Ui.round(ctx, Ui.FOCUS_FILL, 14) : sel ? Ui.round(ctx, Ui.TINT_PRIMARY, 14) : null);
-            int fg = f ? Ui.ON_FOCUS : sel ? Ui.ACCENT_TEXT : Ui.TEXT_2;
-            ((IconView) cat.getChildAt(0)).setColor(fg);
-            TextView t = (TextView) cat.getChildAt(1);
-            t.setTextColor(fg);
-            t.setTypeface(null, f || sel ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        }
-    }
-
-    /** 选项改完后原地刷新数值，焦点留在原行。 */
+    /** 选项改完后原地刷新当前二级页的数值，焦点留在原行。 */
     private void refreshRows() {
+        if (mActiveSection == null || mActiveRows == null) { refreshEntries(); return; }
         String key = lastRowKey;
-        int section = sectionFor(key);
-        if (section < 0) section = current;
-        final int restoreSection = section;
         rebuildingRows = true;
         try {
-            show(restoreSection);
-            if (key != null) focusRow(key);
-        } finally {
-            rebuildingRows = false;
-        }
-        if (key != null) rows.post(() -> {
-            if (current != restoreSection) return;
+            renderSection(mActiveSection, mActiveRows, mActiveTitle, mActiveNote, mActiveBack);
+            if (key != null) focusRow(mActiveRows, key);
+        } finally { rebuildingRows = false; }
+        if (key != null) mActiveRows.post(() -> {
             rebuildingRows = true;
-            try { focusRow(key); }
+            try { focusRow(mActiveRows, key); }
             finally { rebuildingRows = false; }
         });
+        refreshEntries();
     }
 
-    private int sectionFor(String key) {
-        if (key == null) return -1;
-        for (int i = 0; i < sections.size(); i++)
-            for (Item item : sections.get(i).items)
-                if (key.equals(item.key)) return i;
-        return -1;
-    }
-
-    private void focusRow(String key) {
+    private void focusRow(LinearLayout rows, String key) {
         for (int i = 0; i < rows.getChildCount(); i++) {
             View r = rows.getChildAt(i);
             if (key.equals(r.getTag())) { r.requestFocus(); return; }
         }
     }
 
-    private void focusFirstRow() {
-        for (int i = 0; i < rows.getChildCount(); i++) if (rows.getChildAt(i).isFocusable()) { rows.getChildAt(i).requestFocus(); return; }
+    /** 一级入口的摘要值随二级页修改同步刷新。 */
+    private void refreshEntries() {
+        for (View v : entryViews) {
+            Object tag = v.getTag();
+            if (tag == null || !(v instanceof LinearLayout)) continue;
+            LinearLayout row = (LinearLayout) v;
+            LinearLayout text = (LinearLayout) row.getChildAt(1);
+            if (text == null || text.getChildCount() < 2) continue;
+            for (Section sec : sections) if (sec.key.equals(tag)) {
+                ((TextView) text.getChildAt(1)).setText(sec.summary());
+                break;
+            }
+        }
     }
 
     private void refreshCache() {
@@ -558,9 +519,10 @@ public class SettingsPage extends Page {
             final String total = mb(v + im), detail = "视频 " + mb(v) + " · 封面 " + mb(im);
             host.runOnUiThread(() -> {
                 cacheTotal = total; cacheDetail = detail;
-                if (current < sections.size() && "storage".equals(sections.get(current).key))
-                    for (int i = 0; i < rows.getChildCount(); i++) { View r = rows.getChildAt(i);
+                if (mActiveSection != null && "storage".equals(mActiveSection.key) && mActiveRows != null)
+                    for (int i = 0; i < mActiveRows.getChildCount(); i++) { View r = mActiveRows.getChildAt(i);
                         if ("cache".equals(r.getTag())) ((TextView) ((LinearLayout) r).getChildAt(1)).setText(total); }
+                refreshEntries();
             });
         });
     }
@@ -570,20 +532,94 @@ public class SettingsPage extends Page {
         return m < 0.1 ? "0 MB" : String.format(java.util.Locale.US, m < 10 ? "%.1f MB" : "%.0f MB", m);
     }
 
-    /** 主题原地重建后，回到「偏好」分类并把焦点放回对应行。 */
+    // 当前显示的二级页上下文（主题原地重建后用于把焦点放回对应项）
+    private Section mActiveSection;
+    private LinearLayout mActiveRows;
+    private TextView mActiveTitle, mActiveNote;
+    private View mActiveBack;
+
+    /** 主题原地重建后：回到「偏好」分类并打开二级页，焦点放回刚改的那一项。 */
     public void restoreFocus(String key) {
-        for (int i = 0; i < sections.size(); i++) for (Item it : sections.get(i).items) if (it.key.equals(key)) {
-            final int idx = i;
-            root.post(() -> { show(idx); focusRow(key); });
-            return;
-        }
+        Section target = null;
+        for (Section sec : sections) for (Item it : sec.items) if (it.key.equals(key)) { target = sec; break; }
+        if (target == null) target = sections.isEmpty() ? null : sections.get(0);
+        final Section sec = target;
+        if (sec == null) return;
+        root.post(() -> {
+            openSection(sec);
+            if (mActiveRows != null) mActiveRows.post(() -> focusRow(mActiveRows, key));
+        });
     }
 
-    @Override public void onShow() { root.setBackgroundColor(Ui.BG); if (rows != null) { show(current); } }
-    @Override public void focusFirst() { if (!categoryViews.isEmpty()) categoryViews.get(current).requestFocus(); }
-    @Override public void bindNav(int id) {
-        navId = id;
-        // 手机版：只有第一个分类标签向左回到底部导航；其余标签左右相连在 build() 里已设好
-        if (!categoryViews.isEmpty()) categoryViews.get(0).setNextFocusLeftId(id);
+    // ------------------------------------------------------------ 二级分类页
+
+    private final class SectionPage extends Page {
+        private final Section sec;
+        SectionPage(Section sec) { this.sec = sec; }
+
+        @Override protected View build() {
+            LinearLayout root = Ui.column(ctx);
+            root.setBackgroundColor(Ui.BG);
+            // 顶部返回栏
+            LinearLayout back = Ui.row(ctx);
+            back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setFocusable(true);
+            back.setId(View.generateViewId());
+            back.setBackground(Ui.round(ctx, Ui.FILL_2, 0));
+            Ui.padding(back, 12, 10, 12, 10);
+            IconView backIcon = new IconView(ctx, IconView.BACK, 22);
+            backIcon.setColor(Ui.TEXT);
+            back.addView(backIcon, Ui.lp(Ui.dp(ctx, 22), Ui.dp(ctx, 22)));
+            TextView backText = Ui.text(ctx, "返回", 16, Ui.TEXT, true);
+            LinearLayout.LayoutParams btl = Ui.lp(-2, -2); btl.leftMargin = Ui.dp(ctx, 8);
+            back.addView(backText, btl);
+            TextView head = Ui.text(ctx, sec.title, 18, Ui.TEXT, true);
+            head.setGravity(Gravity.RIGHT);
+            back.addView(head, Ui.lp(0, -2, 1));
+            Runnable paintBack = () -> {
+                boolean f = back.hasFocus();
+                back.setBackgroundColor(f ? Ui.FOCUS_FILL : Ui.FILL_2);
+                backIcon.setColor(f ? Ui.ON_FOCUS : Ui.TEXT);
+                backText.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
+                head.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
+            };
+            paintBack.run();
+            back.setOnFocusChangeListener((v, has) -> paintBack.run());
+            back.setOnClickListener(v -> host.closeOverlay());
+            root.addView(back, Ui.lp(-1, Ui.dp(ctx, 54)));
+
+            View divider = new View(ctx);
+            divider.setBackgroundColor(Ui.SEPARATOR);
+            root.addView(divider, Ui.lp(-1, 1));
+
+            FocusScrollView scroll = new FocusScrollView(ctx);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setClipToPadding(false);
+            LinearLayout body = Ui.column(ctx);
+            Ui.padding(body, 16, 18, 16, 32);
+            TextView title = Ui.text(ctx, sec.title, 20, Ui.TEXT, true);
+            body.addView(title, Ui.lp(-1, -2));
+            TextView note = Ui.text(ctx, "", 13, Ui.TEXT_3, false);
+            LinearLayout.LayoutParams nl = Ui.lp(-1, -2); nl.topMargin = Ui.dp(ctx, 6);
+            body.addView(note, nl);
+            LinearLayout rows = Ui.column(ctx);
+            LinearLayout.LayoutParams rl = Ui.lp(-1, -2); rl.topMargin = Ui.dp(ctx, 14);
+            body.addView(rows, rl);
+            scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
+            root.addView(scroll, Ui.lp(-1, 0, 1));
+
+            // 记住当前二级页上下文，供 refreshRows / restoreFocus 使用
+            mActiveSection = sec; mActiveRows = rows; mActiveTitle = title; mActiveNote = note; mActiveBack = back;
+            renderSection(sec, rows, title, note, back);
+            back.setNextFocusDownId(rows.getChildCount() > 0 ? rows.getChildAt(0).getId() : back.getId());
+            return root;
+        }
+
+        @Override public void onShow() { refreshRows(); }
+        @Override public void focusFirst() { if (mActiveRows != null && mActiveRows.getChildCount() > 0) mActiveRows.getChildAt(0).requestFocus(); }
     }
+
+    @Override public void onShow() { root.setBackgroundColor(Ui.BG); refreshEntries(); }
+    @Override public void focusFirst() { if (!entryViews.isEmpty()) entryViews.get(0).requestFocus(); }
+    @Override public void bindNav(int id) { navId = id; if (!entryViews.isEmpty()) entryViews.get(0).setNextFocusLeftId(id); }
 }
