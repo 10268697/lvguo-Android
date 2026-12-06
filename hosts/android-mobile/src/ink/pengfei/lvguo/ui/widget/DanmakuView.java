@@ -26,8 +26,12 @@ public class DanmakuView extends View {
     public static final String[] SIZE_LABELS = {"小", "中", "大"};
     public static final int[] ALPHAS = {25, 50, 75, 100};
     public static final String[] DENSITY_LABELS = {"少", "正常", "多", "不限"};
+    // 显示区域：前 3 档为精确行数（最低 1 行），后 4 档为占整屏比例
+    public static final int[] LANE_COUNTS = {1, 2, 3};
     public static final float[] AREAS = {0.25f, 0.50f, 0.75f, 1.0f};
-    public static final String[] AREA_LABELS = {"1/4 屏", "半屏", "3/4 屏", "全屏"};
+    public static final String[] AREA_LABELS = {"1 行", "2 行", "3 行", "1/4 屏", "半屏", "3/4 屏", "全屏"};
+    private static final String DM_AREA_V2 = "dm_area_v2";
+    private static boolean sAreaMigrated;
     private static final int[] DENSITY_CAPS = {12, 32, 64, 180};
     private static final long[] DENSITY_COOLDOWN_MS = {520L, 170L, 65L, 0L};
 
@@ -73,7 +77,20 @@ public class DanmakuView extends View {
     public static int sizeIndex() { return clamp(App.prefs().getInt("dm_size", 1), SIZES.length); }
     public static int alphaIndex() { return clamp(App.prefs().getInt("dm_alpha", 2), ALPHAS.length); }
     public static int densityIndex() { return clamp(App.prefs().getInt("dm_density", 1), DENSITY_LABELS.length); }
-    public static int areaIndex() { return clamp(App.prefs().getInt("dm_area", 1), AREAS.length); }
+    public static int areaIndex() {
+        // 旧版本只有 4 档比例（0=1/4,1=半屏,2=3/4,3=全屏），一次性迁移到新档位（+3）
+        if (!sAreaMigrated) {
+            sAreaMigrated = true;
+            android.content.SharedPreferences p = App.prefs();
+            if (!p.getBoolean(DM_AREA_V2, false)) {
+                int old = p.getInt("dm_area", 1);
+                p.edit().putInt("dm_area", clamp(old + LANE_COUNTS.length, AREA_LABELS.length))
+                        .putBoolean(DM_AREA_V2, true).apply();
+            }
+        }
+        // 新档默认 4 = 半屏，与旧版默认值一致
+        return clamp(App.prefs().getInt("dm_area", 4), AREA_LABELS.length);
+    }
     private static int clamp(int v, int n) { return Math.max(0, Math.min(n - 1, v)); }
 
     public void applySettings() {
@@ -101,9 +118,14 @@ public class DanmakuView extends View {
     public int active() { return items.size(); }
 
     private float lineHeight() { return fill.getTextSize() * 1.55f; }
+    private float topOffset() { return Ui.dp(getContext(), 28); }
     private int lanes() {
-        float usable = Math.max(0f, getHeight() - Ui.dp(getContext(), 28));
-        return Math.max(1, (int) (usable * AREAS[areaIndex()] / lineHeight()));
+        int idx = areaIndex();
+        if (idx < LANE_COUNTS.length) return LANE_COUNTS[idx]; // 1/2/3 行：精确控制
+        // 比例档：以整屏高度为基准，弹幕底边严格落在 top + 屏幕高度×比例 之内，
+        // 不再用 (屏高-top)×比例，避免 1/4 档实际占到 1/4 屏 + 21dp。
+        float bottom = getHeight() * AREAS[idx - LANE_COUNTS.length];
+        return Math.max(1, (int) ((bottom - topOffset()) / lineHeight()));
     }
 
     /** 发一条弹幕。支持站内表情并尽量避免与同轨道弹幕重叠；轨道占满时进入等待队列。 */
@@ -256,7 +278,7 @@ public class DanmakuView extends View {
         lastFrame = now;
         // 一条弹幕约 9 秒横穿屏幕（标准速度），每条带微调流速保持自然感
         float pxPerMs = (getWidth() + Ui.dp(getContext(), 200)) / 9000f * SPEEDS[speedIndex()];
-        float line = lineHeight(), top = Ui.dp(getContext(), 28);
+        float line = lineHeight(), top = topOffset();
         Paint.FontMetrics fm = fill.getFontMetrics();
         float emojiPad = Ui.dp(getContext(), 2);
         for (Iterator<Item> i = items.iterator(); i.hasNext(); ) {
