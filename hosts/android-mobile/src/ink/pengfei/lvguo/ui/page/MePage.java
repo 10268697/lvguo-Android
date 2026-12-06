@@ -45,6 +45,7 @@ public class MePage extends Page {
     private LinearLayout stats;
     private View phoneButton;
     private LinearLayout actionTiles;
+    private View loginBanner;
 
     private int reservationCount = -1;
     private HScrollRow historyRow, favoriteRow, reserveRow;
@@ -134,6 +135,29 @@ public class MePage extends Page {
             return false;
         });
         col.addView(head, Ui.lp(-1, -2));
+
+        // ---------- 登录横幅：未登录时醒目提示，点了进扫码登录页；登录后自动隐藏
+        LinearLayout banner = Ui.row(ctx);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setBackground(Ui.round(ctx, Ui.TINT_PRIMARY, 16));
+        Ui.padding(banner, 18, 14, 18, 14);
+        LinearLayout bannerText = Ui.column(ctx);
+        TextView bTitle = Ui.text(ctx, "登录红果", 17, Ui.ACCENT_TEXT, true);
+        bannerText.addView(bTitle, Ui.lp(-2, -2));
+        TextView bSub = Ui.text(ctx, "扫码登录，同步进度与收藏", 12, Ui.TEXT_2, false);
+        LinearLayout.LayoutParams bsLp = Ui.lp(-2, -2); bsLp.topMargin = Ui.dp(ctx, 3);
+        bannerText.addView(bSub, bsLp);
+        banner.addView(bannerText, Ui.lp(0, -2, 1));
+        TextView bGo = Ui.text(ctx, "去登录", 14, Ui.ACCENT_TEXT, true);
+        bGo.setGravity(Gravity.CENTER);
+        banner.addView(bGo, Ui.lp(Ui.dp(ctx, 72), Ui.dp(ctx, 36)));
+        banner.setFocusable(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) banner.setDefaultFocusHighlightEnabled(false);
+        banner.setOnClickListener(v -> host.startActivity(new android.content.Intent(host, ink.pengfei.lvguo.ui.LoginActivity.class)));
+        banner.setOnFocusChangeListener((v, f) -> banner.setBackground(Ui.round(ctx, f ? Ui.FOCUS_FILL : Ui.TINT_PRIMARY, 16)));
+        LinearLayout.LayoutParams bannerLp = Ui.lp(-1, -2); bannerLp.topMargin = Ui.dp(ctx, 16);
+        col.addView(banner, bannerLp);
+        loginBanner = banner;
 
         // ---------- 观看历史
         historyRow = new HScrollRow(ctx, 14);
@@ -283,6 +307,7 @@ public class MePage extends Page {
         boolean in = Session.loggedIn();
         // 右上角那枚按钮：已登录=退出账号，匿名=登录
         relabelAccountTile(in ? "退出账号" : "登录", in ? IconView.LOGOUT : IconView.USER);
+        if (loginBanner != null) loginBanner.setVisibility(in ? View.GONE : View.VISIBLE);
         if (!in) {
             name.setText("未登录");
             letter.setText("游");
