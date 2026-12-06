@@ -61,6 +61,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     private FrameLayout mRoot;
     private ink.pengfei.lvguo.ui.widget.CoverBackdrop mCoverBackdrop;
     private FrameLayout mContent;
+    /** 播放是否处于全屏态：全屏时底部导航隐藏、内容区留白归零。 */
+    private boolean playbackFullscreen;
     private FrameLayout mOverlay;
     private LinearLayout mRail;
 
@@ -198,13 +200,25 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         boolean feed = mCur == TAB_FEED;
         if (feed) Ui.applyOpaqueSystemBars(this);
         else Ui.applyEdgeToEdge(this);
-        // 刷剧页是非沉浸系统栏：系统已把内容区放到状态栏下方，这里必须把顶部 margin 归零，
-        // 否则会再让出一次 statusBarHeight，露出浅色底形成状态栏下的白条，视频铺不到状态栏下沿。
-        // 其它页面走透明沉浸，内容铺到系统栏下，仍需保留顶部 margin 避让状态栏图标。
+        // 刷剧页是非沉浸系统栏：系统已经把内容区放到状态栏下沿、导航栏上沿，必须把为沉浸模式
+        // 预留的 statusBarHeight / navBarHeight 收回，否则上下都会多让一段、露出浅色底形成白条。
+        // 其它页面走透明沉浸，内容铺到系统栏下，仍需保留这两段避让图标。
         if (mContent != null && mContent.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mContent.getLayoutParams();
             int top = feed ? 0 : Ui.statusBarHeight(this);
-            if (lp.topMargin != top) { lp.topMargin = top; mContent.setLayoutParams(lp); }
+            int bottom = playbackFullscreen ? 0 : Ui.dp(this, Ui.BOTTOM_NAV_H) + (feed ? 0 : Ui.navBarHeight(this));
+            if (lp.topMargin != top || lp.bottomMargin != bottom) {
+                lp.topMargin = top; lp.bottomMargin = bottom; mContent.setLayoutParams(lp);
+            }
+        }
+        // 底部导航栏同理：沉浸时向下延伸 navBarHeight 盖住透明导航栏保持颜色连贯；
+        // 刷剧页非沉浸时收回，避免菜单栏与虚拟导航键之间露出一条白带。
+        if (mRail != null && mRail.getLayoutParams() != null) {
+            int navH = feed ? 0 : Ui.navBarHeight(this);
+            mRail.setPadding(mRail.getPaddingLeft(), mRail.getPaddingTop(), mRail.getPaddingRight(), navH);
+            android.view.ViewGroup.LayoutParams rp = mRail.getLayoutParams();
+            int railH = Ui.dp(this, Ui.BOTTOM_NAV_H) + navH;
+            if (rp.height != railH) { rp.height = railH; mRail.setLayoutParams(rp); }
         }
     }
 
@@ -842,15 +856,10 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     public void focusFeed(){focusEmbeddedPlayback();}
     @Override protected void focusPlaybackNavigation(){focusNav(TAB_FEED);}
     @Override protected void onPlaybackFullscreenChanged(boolean fullscreen){
+        playbackFullscreen = fullscreen;
         mRail.setVisibility(fullscreen?View.GONE:View.VISIBLE);
-        // 系统栏只由当前页面决定：刷剧页普通栏、其它页透明沉浸，避免切换时状态错乱。
+        // 系统栏与上下边距统一由 applyImmersive 按当前页/播放态处理，避免各处重复设置导致白条。
         applyImmersive();
-        // 手机版：内容区留的是底部导航空间（bottomMargin），不是 TV 的 leftMargin。
-        // 播放态系统栏正常占位，底部边距归零；非播放态躺到透明导航栏下，需让出 navBarHeight。
-        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)mContent.getLayoutParams();
-        lp.bottomMargin=fullscreen?0:(Ui.dp(this,Ui.BOTTOM_NAV_H)+Ui.navBarHeight(this));
-        lp.leftMargin=0;
-        mContent.setLayoutParams(lp);
     }
 
     public void setCoverBackground(String url){if(mCoverBackdrop!=null)mCoverBackdrop.showCover(url,false);}
