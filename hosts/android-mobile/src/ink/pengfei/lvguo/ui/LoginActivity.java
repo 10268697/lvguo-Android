@@ -21,7 +21,7 @@ import ink.pengfei.lvguo.ui.widget.RoundFrame;
 
 /**
  * 扫码登录页。未登录时第一屏；登录成功后进入主界面。
- * 左侧文案，右侧红果 App 扫码二维码（约 60 秒刷新一次），轮询确认状态。
+ * 手机版竖屏上下排列：上方文案说明、下方红果 App 扫码二维码（约 60 秒刷新一次），轮询确认状态。
  */
 public class LoginActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -139,7 +139,8 @@ public class LoginActivity extends Activity {
         slp.setMargins(0, Ui.dp(this, Math.max(8, topPad - 4)), Ui.dp(this, sidePad), 0);
         root.addView(skipBtn, slp);
 
-        final boolean portrait = false;
+        // 手机版锁竖屏走上下排列（TV 横屏才是左右分栏）：文字占满整行不再挤成多行
+        final boolean portrait = widthDp < heightDp;
         LinearLayout row = Ui.row(this);
         row.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         loginRow = row;
@@ -180,7 +181,9 @@ public class LoginActivity extends Activity {
         left.addView(stepsBox, Ui.lp(-1, -2));
 
         // 右侧：二维码卡（白底，深浅主题下都能扫）+ 有效期倒计时
-        int qrCardDp = narrow ? Math.max(132, Math.min(176, (int) (heightDp * 0.48f)))
+        // 竖屏上下排列时二维码适当放大居中，方便另一台手机扫码
+        int qrCardDp = portrait ? Math.max(180, Math.min(240, (int) (heightDp * 0.38f)))
+                : narrow ? Math.max(132, Math.min(176, (int) (heightDp * 0.48f)))
                 : compact ? Math.max(176, Math.min(220, (int) (heightDp * 0.48f))) : 264;
         int qrImgDp = qrCardDp - (narrow ? 20 : 32);
         LinearLayout right = Ui.column(this);
@@ -562,7 +565,7 @@ public class LoginActivity extends Activity {
         LinearLayout.LayoutParams p = Ui.lp(-1, h); p.topMargin = top; return p;
     }
 
-    private static final String[] QR_STEPS = {"打开手机上的「红果免费短剧」App", "进入「我的」，点右上角扫一扫", "扫描右侧二维码，在手机上确认登录"};
+    private static final String[] QR_STEPS = {"打开手机上的「红果免费短剧」App", "进入「我的」，点右上角扫一扫", "扫描下方二维码，在手机上确认登录"};
     private static final String[] PHONE_STEPS = {"输入手机号，点「发送验证码」", "填写收到的短信验证码", "点「登录」；如需安全验证，按提示发一条短信"};
 
     /** 左侧位置固定，不随右侧高度变化而位移。 */
