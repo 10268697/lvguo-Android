@@ -131,9 +131,11 @@ public final class LibrarySync implements Store.Sync {
 
     @Override
     public void progress(String seriesId, String vid, int episodeIndex, int positionMs, int durationMs) {
+        final ink.pengfei.lvguo.store.Store.Item cur = ink.pengfei.lvguo.store.Store.watched(seriesId);
+        final int epCount = cur != null ? Math.max(0, cur.episodeCount) : 0;
         SYNC_POOL.execute(() -> {
             try {
-                Account.uploadProgress(seriesId, vid, episodeIndex, positionMs, durationMs, 0);
+                Account.uploadProgress(seriesId, vid, episodeIndex, positionMs, durationMs, epCount);
             } catch (Throwable ignored) {}
         });
     }

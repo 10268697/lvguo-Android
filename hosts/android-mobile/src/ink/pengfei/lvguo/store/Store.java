@@ -38,8 +38,11 @@ public final class Store {
     public static synchronized void markCompleted(String id,int total){
         if(id==null || total<=0)return;
         for(String key:new String[]{"fav","history"}){JSONArray rows=arr(key);for(int i=0;i<rows.length();i++){
-            JSONObject row=rows.optJSONObject(i);if(row!=null && id.equals(row.optString("id")))try{row.put("completed_total",total);}catch(Exception ignored){}
-        }}flush();
+            JSONObject row=rows.optJSONObject(i);if(row!=null && id.equals(row.optString("id")))try{
+                row.put("completed_total",total);
+                if(row.optInt("count",0)<total)row.put("count",total);   // 同步总集数，避免列表集数显示偏小
+            }catch(Exception ignored){}
+        }}flush();notifyChanged();
     }
 
 
@@ -614,7 +617,11 @@ public final class Store {
         for(int n=rows.length()-1;n>=0;n--){JSONObject row=rows.optJSONObject(n);
             if(row!=null && id.equals(row.optString("id")) && row.optInt("epIdx",-1)==episodeIndex){
                 if(row.optInt("pos",-1)!=Math.max(0,position)) clearSubmissionMarkers(row);
-                try{row.put("pos",Math.max(0,position));row.put("dur",Math.max(0,duration));row.put("ts",System.currentTimeMillis());row.put("pending_sync",true);}catch(Exception ignored){}
+                try{
+                    row.put("pos",Math.max(0,position));row.put("dur",Math.max(0,duration));row.put("ts",System.currentTimeMillis());row.put("pending_sync",true);
+                    int total=row.optInt("count",0);
+                    if(total>0 && row.optInt("ep",0)>=total && duration>0 && position>=duration-15000)row.put("completed_total",total);
+                }catch(Exception ignored){}
                 App.io().execute(Store::flush);
                 Sync hook=sync;if(hook!=null)hook.progress(id,row.optString("vid",null),episodeIndex,position,duration);
                 return;

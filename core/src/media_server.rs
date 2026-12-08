@@ -11,12 +11,93 @@ use crate::cenc::{spade_to_key, CencIndex};
 use crate::upstream::content::{pick_gear, Content, Gear};
 use reqwest::Client;
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{watch, Mutex};
-use url::form_urlencoded;
+use url::{form_urlencoded, Url};
+
+#[derive(Clone, Default)]
+struct HostHealth {
+    ewma_ttfb_ms: Option<u64>,
+    consecutive_fails: u32,
+    cooldown_until: Option<Instant>,
+}
+
+type CdnHealthMap = HashMap<String, HostHealth>;
+
+fn cdn_health_map() -> &'static StdMutex<CdnHealthMap> {
+    static MAP: OnceLock<StdMutex<CdnHealthMap>> = OnceLock::new();
+    MAP.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+fn host_of_url(raw: &str) -> String {
+    Url::parse(raw)
+        .ok()
+        .and_then(|u| u.host_str().map(|s| s.to_ascii_lowercase()))
+        .unwrap_or_default()
+}
+
+fn sort_urls_by_health(urls: &[String]) -> Vec<String> {
+    if urls.len() <= 1 {
+        return urls.to_vec();
+    }
+    let now = Instant::now();
+    let snap = cdn_health_map().lock().unwrap().clone();
+    sort_urls_with_snapshot(urls, &snap, now)
+}
+
+fn sort_urls_with_snapshot(
+    urls: &[String],
+    snap: &HashMap<String, HostHealth>,
+    now: Instant,
+) -> Vec<String> {
+    let mut ranked: Vec<(usize, &String, u8, u64)> = urls
+        .iter()
+        .enumerate()
+        .map(|(idx, u)| {
+            let host = host_of_url(u);
+            if let Some(h) = snap.get(&host) {
+                let in_cooldown = h.cooldown_until.map(|t| t > now).unwrap_or(false);
+                let tier = if in_cooldown { 1 } else { 0 };
+                let score = h.ewma_ttfb_ms.unwrap_or(u64::MAX / 2);
+                (idx, u, tier, score)
+            } else {
+                (idx, u, 0, u64::MAX / 2)
+            }
+        })
+        .collect();
+    ranked.sort_by_key(|(idx, _, tier, score)| (*tier, *score, *idx));
+    ranked.into_iter().map(|(_, u, _, _)| u.clone()).collect()
+}
+
+fn record_cdn_ok(url: &str, ttfb_ms: u64) {
+    let host = host_of_url(url);
+    if host.is_empty() {
+        return;
+    }
+    let mut guard = cdn_health_map().lock().unwrap();
+    let entry = guard.entry(host).or_default();
+    entry.consecutive_fails = 0;
+    entry.cooldown_until = None;
+    entry.ewma_ttfb_ms = Some(match entry.ewma_ttfb_ms {
+        Some(prev) => (prev * 3 + ttfb_ms.max(1)) / 4,
+        None => ttfb_ms.max(1),
+    });
+}
+
+fn record_cdn_fail(url: &str) {
+    let host = host_of_url(url);
+    if host.is_empty() {
+        return;
+    }
+    let mut guard = cdn_health_map().lock().unwrap();
+    let entry = guard.entry(host).or_default();
+    entry.consecutive_fails = entry.consecutive_fails.saturating_add(1);
+    let secs = if entry.consecutive_fails >= 3 { 180 } else { 60 };
+    entry.cooldown_until = Some(Instant::now() + Duration::from_secs(secs));
+}
 
 /// 流式元数据缓存上限（仅保存轻量索引与 256 KiB 首片，不缓存整部视频）。
 const MAX_META_ENTRIES: usize = 16;
@@ -94,6 +175,7 @@ impl MetaCache {
 pub struct MediaServer {
     base_url: String,
     stop_tx: watch::Sender<bool>,
+    revive_tx: watch::Sender<u64>,
     content: Arc<Content>,
     http: Client,
     stream_http: Client,
@@ -102,6 +184,7 @@ pub struct MediaServer {
 
 pub(crate) fn build_stream_client() -> Client {
     Client::builder()
+        .dns_resolver(crate::fast_dns::resolver())
         .connect_timeout(Duration::from_secs(10))
         .tcp_keepalive(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
@@ -130,6 +213,7 @@ impl MediaServer {
             .map_err(|e| format!("创建异步监听失败: {e}"))?;
 
         let (stop_tx, mut stop_rx) = watch::channel(false);
+        let (revive_tx, mut revive_rx) = watch::channel(0u64);
         let cache = Arc::new(Mutex::new(MetaCache::new()));
         let stream_http = build_stream_client();
 
@@ -139,16 +223,37 @@ impl MediaServer {
         let loop_cache = cache.clone();
         let loop_stop_rx = stop_rx.clone();
         rt.spawn(async move {
+            let mut listener = Some(listener);
+            let mut fails: u32 = 0;
             loop {
                 tokio::select! {
+                    _ = revive_rx.changed() => {
+                        let healthy = tokio::time::timeout(
+                            Duration::from_millis(150),
+                            TcpStream::connect(addr),
+                        )
+                        .await
+                        .map(|r| r.is_ok())
+                        .unwrap_or(false);
+                        if !healthy || listener.is_none() {
+                            rebind_listener(&mut listener, addr).await;
+                        }
+                        fails = 0;
+                    }
                     _ = stop_rx.changed() => {
                         if *stop_rx.borrow() {
                             break;
                         }
                     }
-                    accepted = listener.accept() => {
+                    accepted = async {
+                        match listener.as_ref() {
+                            Some(l) => l.accept().await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
                         match accepted {
                             Ok((stream, _)) => {
+                                fails = 0;
                                 let _ = stream.set_nodelay(true);
                                 let content_c = loop_content.clone();
                                 let http_c = loop_http.clone();
@@ -160,7 +265,13 @@ impl MediaServer {
                                 });
                             }
                             Err(_) => {
-                                tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+                                fails += 1;
+                                if fails >= 3 {
+                                    rebind_listener(&mut listener, addr).await;
+                                    fails = 0;
+                                } else {
+                                    tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+                                }
                             }
                         }
                     }
@@ -171,6 +282,7 @@ impl MediaServer {
         Ok(Arc::new(Self {
             base_url: format!("http://{addr}"),
             stop_tx,
+            revive_tx,
             content,
             http,
             stream_http,
@@ -210,6 +322,12 @@ impl MediaServer {
         let _ = self.stop_tx.send(true);
     }
 
+    /// 让本地媒体服务在原端口重新监听（解决移动端后台挂起后监听 socket 被系统回收问题）。
+    pub fn revive(&self) {
+        let next = self.revive_tx.borrow().wrapping_add(1);
+        let _ = self.revive_tx.send(next);
+    }
+
     /// 使指定视频的所有缓存元数据失效（强制下次重新获取播放地址）。
     pub async fn invalidate_vid(&self, vid: &str) {
         self.cache.lock().await.invalidate_vid(vid);
@@ -237,6 +355,22 @@ impl MediaServer {
             writer,
         )
         .await
+    }
+}
+
+async fn rebind_listener(slot: &mut Option<TcpListener>, addr: std::net::SocketAddr) {
+    // 显式丢弃已失效的原监听句柄，否则同一端口无法重新 bind。
+    *slot = None;
+    for _ in 0..3 {
+        if let Ok(std_l) = std::net::TcpListener::bind(addr) {
+            if std_l.set_nonblocking(true).is_ok() {
+                if let Ok(new_l) = TcpListener::from_std(std_l) {
+                    *slot = Some(new_l);
+                    return;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -483,7 +617,8 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
         let mut current_resp = upstream_resp;
         let mut resume_retries: u8 = 0;
         let expected_end = end;
-        while cur <= expected_end {
+        let mut pending: Vec<u8> = Vec::new();
+        while cur + pending.len() <= expected_end {
             let Some(mut resp) = current_resp.take() else {
                 break;
             };
@@ -504,14 +639,34 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
                 };
                 match chunk_res {
                     Ok(Ok(Some(chunk))) => {
-                        if cur > expected_end {
+                        if cur + pending.len() > expected_end {
                             break;
                         }
-                        let max_take = (expected_end - cur + 1).min(chunk.len());
+                        let max_take = (expected_end - (cur + pending.len()) + 1).min(chunk.len());
                         if max_take == 0 {
                             break;
                         }
-                        let mut buf = chunk[..max_take].to_vec();
+                        let mut buf = if pending.is_empty() {
+                            chunk[..max_take].to_vec()
+                        } else {
+                            let mut merged = std::mem::take(&mut pending);
+                            merged.extend_from_slice(&chunk[..max_take]);
+                            merged
+                        };
+                        let more_coming = cur + buf.len() <= expected_end;
+                        if more_coming {
+                            if let Some(ref idx) = meta.index {
+                                let split = idx.hevc_trailing_split(cur as i64, buf.len());
+                                if split == buf.len() && buf.len() < 256 {
+                                    pending = buf;
+                                    continue;
+                                }
+                                if split > 0 && split < buf.len() {
+                                    let keep = buf.len() - split;
+                                    pending = buf.split_off(keep);
+                                }
+                            }
+                        }
                         if let Some(ref idx) = meta.index {
                             if idx.transform(&mut buf, cur as i64).is_err() {
                                 return Ok(());
@@ -521,12 +676,12 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
                             return Ok(());
                         }
                         cur += buf.len();
-                        if cur > expected_end {
+                        if cur + pending.len() > expected_end {
                             break;
                         }
                     }
                     Ok(Ok(None)) => {
-                        if cur <= expected_end {
+                        if cur + pending.len() <= expected_end {
                             need_resume = true;
                         }
                         break;
@@ -537,11 +692,12 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
                     }
                 }
             }
-            if !need_resume || cur > expected_end || resume_retries >= 2 {
+            if !need_resume || cur + pending.len() > expected_end || resume_retries >= 2 {
                 break;
             }
             resume_retries += 1;
-            match open_range_stream(&meta.urls, cur, expected_end, stream_http).await {
+            let resume_from = cur + pending.len();
+            match open_range_stream(&meta.urls, resume_from, expected_end, stream_http).await {
                 Ok(next_resp) => {
                     current_resp = Some(next_resp);
                 }
@@ -554,7 +710,8 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
                         if fresh_meta.total_size == total {
                             meta = fresh_meta;
                             if let Ok(next_resp) =
-                                open_range_stream(&meta.urls, cur, expected_end, stream_http).await
+                                open_range_stream(&meta.urls, resume_from, expected_end, stream_http)
+                                    .await
                             {
                                 current_resp = Some(next_resp);
                             }
@@ -562,6 +719,16 @@ async fn stream_media_range<W: AsyncWrite + Unpin>(
                     }
                 }
                 Err((false, _)) => break,
+            }
+        }
+        if !pending.is_empty() {
+            if let Some(ref idx) = meta.index {
+                if idx.transform(&mut pending, cur as i64).is_err() {
+                    return Ok(());
+                }
+            }
+            if writer.write_all(&pending).await.is_err() {
+                return Ok(());
             }
         }
     }
@@ -579,7 +746,9 @@ async fn open_range_stream(
     let mut need_refresh = false;
     let mut last_err = String::from("上游请求失败");
     let range_val = format!("bytes={start}-{end}");
-    for url in urls {
+    let ordered = sort_urls_by_health(urls);
+    for url in &ordered {
+        let t0 = Instant::now();
         match tokio::time::timeout(
             Duration::from_secs(15),
             http.get(url).header("Range", &range_val).send(),
@@ -594,13 +763,23 @@ async fn open_range_stream(
                     continue;
                 }
                 if !resp.status().is_success() {
+                    if code >= 500 {
+                        record_cdn_fail(url);
+                    }
                     last_err = format!("上游返回 HTTP {code}");
                     continue;
                 }
+                record_cdn_ok(url, t0.elapsed().as_millis() as u64);
                 return Ok(resp);
             }
-            Ok(Err(e)) => last_err = format!("请求媒体流失败: {e}"),
-            Err(_) => last_err = "请求媒体流响应超时".to_string(),
+            Ok(Err(e)) => {
+                record_cdn_fail(url);
+                last_err = format!("请求媒体流失败: {e}");
+            }
+            Err(_) => {
+                record_cdn_fail(url);
+                last_err = "请求媒体流响应超时".to_string();
+            }
         }
     }
     Err((need_refresh, last_err))
@@ -941,5 +1120,49 @@ mod tests {
     #[test]
     fn test_build_stream_client_constructs() {
         let _client = build_stream_client();
+    }
+
+    #[test]
+    fn cdn_health_demotes_failed_host_and_prefers_faster_ttfb() {
+        let now = Instant::now();
+        let mut snap = HashMap::new();
+        snap.insert(
+            "cdn-bad.example.com".to_string(),
+            HostHealth {
+                ewma_ttfb_ms: Some(20),
+                consecutive_fails: 1,
+                cooldown_until: Some(now + Duration::from_secs(60)),
+            },
+        );
+        snap.insert(
+            "cdn-slow.example.com".to_string(),
+            HostHealth {
+                ewma_ttfb_ms: Some(260),
+                consecutive_fails: 0,
+                cooldown_until: None,
+            },
+        );
+        snap.insert(
+            "cdn-fast.example.com".to_string(),
+            HostHealth {
+                ewma_ttfb_ms: Some(45),
+                consecutive_fails: 0,
+                cooldown_until: None,
+            },
+        );
+        let urls = vec![
+            "https://cdn-bad.example.com/1.mp4".to_string(),
+            "https://cdn-slow.example.com/1.mp4".to_string(),
+            "https://cdn-fast.example.com/1.mp4".to_string(),
+        ];
+        let ordered = sort_urls_with_snapshot(&urls, &snap, now);
+        assert_eq!(
+            ordered,
+            vec![
+                "https://cdn-fast.example.com/1.mp4",
+                "https://cdn-slow.example.com/1.mp4",
+                "https://cdn-bad.example.com/1.mp4",
+            ]
+        );
     }
 }
