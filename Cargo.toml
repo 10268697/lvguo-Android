@@ -1,9 +1,6 @@
 [workspace]
 members = [
     "core",
-    "hosts/common",
-    "hosts/web",
-    "hosts/pc",
 ]
 resolver = "2"
 

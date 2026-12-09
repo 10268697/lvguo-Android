@@ -1,13 +1,13 @@
 name: 绿果手机版 APK 构建与发布
 
 # 触发方式：
-#   1) 打 tag  v<VERSION_NAME>  例如 v3.2.0-mobile  → 自动构建、签名、发布 Release
+#   1) 打 tag  v<VERSION_NAME>  例如 v3.2.5  → 自动构建、签名、发布 Release
 #   2) 手动在 Actions 页面点 Run workflow（可临时覆盖版本号/更新说明）
 # 版本号以 hosts/android-mobile/version.properties 为唯一来源（tag 仅作触发与 Release 标题）。
 
 on:
   push:
-    tags: [ 'v*-mobile' ]
+    tags: [ 'v*' ]
   workflow_dispatch:
     inputs:
       version_name:
