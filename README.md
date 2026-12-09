@@ -1,8 +1,32 @@
+<div align="center">
+
+<img src="docs/assets/icon.png" width="128" height="128" alt="绿果手机版">
+
 # 绿果手机版
 
-**绿果核心引擎 `lvguo-core`（v1.2.4 · ABI v1）的 Android 竖屏触屏客户端发行版。**
+**竖屏触屏，随手追剧——为手机打造的绿果客户端。**
 
-这是从上游 `Amor5207/lvguo-core` 的 TV 版 fork 出来的手机竖屏触控版本，只保留手机版宿主（`hosts/android-mobile`）与共享核心（`core`）。界面按手机触屏重新排版：竖屏锁屏、手势拖动进度、倍速与选集、7 档弹幕显示区域、两级设置菜单、沉浸式系统栏适配，以及双架构（arm64-v8a / armeabi-v7a）单 APK 打包。
+核心引擎 **`lvguo-core`（1.2.4 · ABI v1）** × Android 竖屏触屏发行版（**3.2.5**）
+
+[![Client Release](https://img.shields.io/badge/client-v3.2.5-2ea44f?style=flat-square)](../../releases/tag/v3.2.5)
+[![Core ABI](https://img.shields.io/badge/core-1.2.4%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
+[![Android](https://img.shields.io/badge/Android-6.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#下载与安装)
+[![Arch](https://img.shields.io/badge/arch-ARM64%20%7C%20ARMv7-0d9488?style=flat-square)](#下载与安装)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+
+[下载 v3.2.5](../../releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
+
+<br>
+
+<img src="docs/screenshots/01-home.png" width="300" alt="绿果手机版首页">
+
+</div>
+
+---
+
+## 简介
+
+这是从上游 `Amor5207/lvguo-core` 的 TV 版 fork 出来的**手机竖屏触控版本**，只保留手机版宿主（`hosts/android-mobile`）与共享核心（`core`）。界面按手机触屏重新排版：竖屏锁屏、手势拖动进度、倍速与选集、7 档弹幕显示区域、两级设置菜单、沉浸式系统栏适配，以及双架构（arm64-v8a / armeabi-v7a）单 APK 打包。
 
 - 手机版版本：**3.2.5**
 - 核心引擎：**lvguo-core 1.2.4（ABI v1）**
@@ -25,6 +49,32 @@
 - **两级设置菜单**：一级图标 + 文字分类，二级子页面，便于手机触屏操作。
 - **跨架构兼容**：单个 APK 内置 `arm64-v8a` 与 `armeabi-v7a` 双架构核心库。
 - **软件更新**：从本仓库 GitHub Releases 检查；核心更新仍走官方 `core.update.check`。
+
+---
+
+## 界面预览
+
+以下截图均来自 Android 模拟器实机运行（720 × 1280 竖屏）。
+
+<table align="center">
+  <tr>
+    <td align="center"><b>首页</b><br><img src="docs/screenshots/01-home.png" width="180" alt="首页"></td>
+    <td align="center"><b>榜单</b><br><img src="docs/screenshots/02-rank.png" width="180" alt="榜单"></td>
+    <td align="center"><b>分类</b><br><img src="docs/screenshots/03-category.png" width="180" alt="分类"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>刷剧 / 播放</b><br><img src="docs/screenshots/04-feed.png" width="180" alt="刷剧播放"></td>
+    <td align="center"><b>我的</b><br><img src="docs/screenshots/05-me.png" width="180" alt="我的"></td>
+    <td align="center"><b>设置</b><br><img src="docs/screenshots/06-settings.png" width="180" alt="设置"></td>
+  </tr>
+</table>
+
+- **首页**：热播榜 TOP 1 大图 + 为你推荐双列流，顶部搜索直达。
+- **榜单**：全部 / 漫剧 / 真人剧 / AI 剧分类，推荐榜 / 热播榜 / 臻果榜多榜切换。
+- **分类**：受众 / 背景 / 题材 / 人设多维筛选，首轮结果先出、后台续拉补齐。
+- **刷剧**：竖屏沉浸式播放，底部选集 / 倍速 / 清晰度 / 弹幕 / 追剧控件齐全。
+- **我的**：登录红果同步进度与收藏，观看历史与清空入口。
+- **设置**：播放 / 弹幕 / 提醒 / 休息 / 偏好 / 数据 / 关于，一级图标 + 文字、二级子页面。
 
 ---
 
