@@ -14,8 +14,7 @@ hosts/android-mobile/build/
 hosts/android-mobile/out/
 hosts/android-mobile/.gradle/
 hosts/android-mobile/jniLibs/
-hosts/android-mobile/third_party/hgtv_media3_dependencies/
-!hosts/android-mobile/third_party/hgtv_media3_dependencies/artifacts.json
+# Media3 依赖缓存需随仓库提交：CI 干净环境无法联网下载时（如 Maven 429 限流）可直接复用
 
 __pycache__/
 *.pyc
