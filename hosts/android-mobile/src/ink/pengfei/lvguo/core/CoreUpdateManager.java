@@ -32,7 +32,8 @@ public final class CoreUpdateManager {
     private static volatile boolean checking;
     private static volatile String latestVersion = "";
     private static volatile boolean restartRequired;
-    private static volatile String mode = "default";
+    // 手机版 Core 随 APK 编译发布，默认关闭上游热更；CoreBridge.init 也会强制注入 disabled。
+    private static volatile String mode = "disabled";
     private static volatile String customUrl = "";
     private static volatile String lastError = "";
     private static volatile boolean prompted;

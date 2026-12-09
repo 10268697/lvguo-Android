@@ -7,13 +7,13 @@
 
 核心引擎 **`lvguo-core`（ABI v1）**
 
-[![Client Release](https://img.shields.io/badge/client-v3.2.6-2ea44f?style=flat-square)](../../releases/tag/v3.2.6)
+[![Client Release](https://img.shields.io/badge/client-v3.2.7-2ea44f?style=flat-square)](../../releases/tag/v3.2.7)
 [![Core ABI](https://img.shields.io/badge/core-1.2.4%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
 [![Android](https://img.shields.io/badge/Android-6.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#下载与安装)
 [![Arch](https://img.shields.io/badge/arch-ARM64%20%7C%20ARMv7-0d9488?style=flat-square)](#下载与安装)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[下载 v3.2.6](../../releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
+[下载 v3.2.7](../../releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
 </div>
 
 ---
@@ -41,7 +41,7 @@
 - **系统栏适配**：普通页面 edge-to-edge 沉浸；播放页与刷剧页保留正常状态栏/导航栏。
 - **两级设置菜单**：一级图标 + 文字分类，二级子页面，便于手机触屏操作。
 - **跨架构兼容**：单个 APK 内置 `arm64-v8a` 与 `armeabi-v7a` 双架构核心库。
-- **软件更新**：从本仓库 GitHub Releases 检查；核心更新仍走官方 `core.update.check`。
+- **软件更新**：从本仓库 GitHub Releases 检查；Core 随 APK 一同编译发布，已关闭上游热更（`updateMode=disabled`），避免覆盖本地定制的核心。
 
 ---
 
@@ -99,8 +99,8 @@ cargo build -p lvguo-core --release --target armv7-linux-androideabi
 # 2. 打包签名 APK
 python3 hosts/android-mobile/build_apk.py \
   --abi all \
-  --version-name 3.2.6 --version-code 3260 \
-  --out out/lvguo-mobile-3.2.6.apk
+  --version-name 3.2.7 --version-code 3270 \
+  --out out/lvguo-mobile-3.2.7.apk
 ```
 
 `hosts/android-mobile/build_apk.py` 不依赖 Gradle，直接调用 Android SDK 的 `aapt2` / `javac` / `d8` / `zipalign` / `apksigner` 完成打包与签名。
@@ -109,7 +109,7 @@ python3 hosts/android-mobile/build_apk.py \
 
 ## 自动发布
 
-推送 tag `v<VERSION_NAME>`（例如 `v3.2.6`）会触发 [`.github/workflows/mobile-release.yml`](.github/workflows/mobile-release.yml)：自动编译核心、打包签名 APK、生成 `version.json` 并发布到 GitHub Releases。需要在仓库 Settings → Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`LVGUO_STORE_PASSWORD`、`LVGUO_KEY_PASSWORD`、`LVGUO_KEY_ALIAS` 四个密钥。
+推送 tag `v<VERSION_NAME>`（例如 `v3.2.7`）会触发 [`.github/workflows/mobile-release.yml`](.github/workflows/mobile-release.yml)：自动编译核心、打包签名 APK、生成 `version.json` 并发布到 GitHub Releases。需要在仓库 Settings → Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`LVGUO_STORE_PASSWORD`、`LVGUO_KEY_PASSWORD`、`LVGUO_KEY_ALIAS` 四个密钥。
 
 ---
 

@@ -237,17 +237,11 @@ public class SettingsPage extends Page {
         }));
         // 账号不放在设置里：退出在「我的」页右上角
 
-        Section about = new Section("about", "关于软件", IconView.INFO, "APK 从分发渠道更新 · Core 从官方更新");
+        Section about = new Section("about", "关于软件", IconView.INFO, "APK 从分发渠道更新 · Core 随 APK 内置");
         String v = ""; try { v = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
         final String version = v.split("-")[0];
-        about.items.add(new Item("core_channel", "自动更新",
-                () -> "disabled".equals(ink.pengfei.lvguo.core.CoreUpdateManager.currentMode()) ? "关闭" : "开启", row -> {
-            String[] labels = {"开启", "关闭"};
-            String[] modes = {"default", "disabled"};
-            int cur = "disabled".equals(ink.pengfei.lvguo.core.CoreUpdateManager.currentMode()) ? 1 : 0;
-            TvDialog.choose(host, "自动更新", "开启后自动检查：APK 从本项目分发渠道，Core 从官方渠道", labels, cur, row, idx ->
-                    ink.pengfei.lvguo.core.CoreUpdateManager.setChannel(host, modes[idx], "", this::refreshRows));
-        }));
+        // Core 由本项目自行编译并随 APK 发布，禁止上游热更覆盖自编译基线，故只读展示。
+        about.items.add(new Item("core_channel", "Core 热更", () -> "已关闭 · 内置", null));
         about.items.add(new Item("update", "软件更新", ink.pengfei.lvguo.update.UpdateManager::statusLabel, row -> {
             ink.pengfei.lvguo.update.UpdateManager.onItemClick(host);
             row.postDelayed(this::refreshRows, 1500);

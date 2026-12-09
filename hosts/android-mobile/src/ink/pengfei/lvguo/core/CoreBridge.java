@@ -38,6 +38,8 @@ public final class CoreBridge {
     /** 初始化 Core 运行时，返回是否成功；失败时安全清理异常热更包。 */
     public static synchronized void init(Context ctx) {
         if (initialized) return;
+        // 彻底禁用上游 Core：清理历史上可能已下载的热更 .so，确保只加载 APK 内置的自编译基线。
+        CoreLoader.invalidateHot(ctx);
         CoreLoader.ensureLoaded(ctx);
 
         int abi = 0;
@@ -52,16 +54,15 @@ public final class CoreBridge {
             Log.w(TAG, "Core ABI 不匹配: got=" + abi + " expected=" + EXPECTED_ABI_VERSION);
         }
 
-        SharedPreferences prefs = ctx.getSharedPreferences("lvguo", Context.MODE_PRIVATE);
         JSONObject cfg = new JSONObject();
         try {
             cfg.put("dataDir", ctx.getFilesDir().getAbsolutePath());
             cfg.put("hostKind", "android-mobile");
             cfg.put("lowMemory", true);
-            String mode = prefs.getString(PREF_UPDATE_MODE, "");
-            String customUrl = prefs.getString(PREF_UPDATE_URL, "");
-            if (mode != null && !mode.isEmpty()) cfg.put("updateMode", mode);
-            if (customUrl != null && !customUrl.isEmpty()) cfg.put("customUpdateUrl", customUrl);
+            // 手机版 Core 随 APK 一起编译发布，禁止上游热更覆盖自编译基线。
+            // 强制注入 disabled，覆盖 core_channel.json 里可能残留的历史渠道设置。
+            cfg.put("updateMode", "disabled");
+            cfg.put("customUpdateUrl", "");
         } catch (Exception ignored) {}
 
         String raw = nativeInit(cfg.toString());
