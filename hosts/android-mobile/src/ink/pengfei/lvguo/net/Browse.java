@@ -35,14 +35,26 @@ public final class Browse {
 
     public static void preloadFilters() {
         ink.pengfei.lvguo.App.io().execute(() -> {
-            // 预热筛选项 selector：分类/榜单页打开时不再多等一次「拉配置」往返。
+            // 启动后后台静默预热常用 Tab 的首屏数据，写入持久化缓存；
+            // 用户首次点开任一页时直接读缓存秒出，不再空等 1~2 秒网络往返。
+            // 筛选项 selector：分类/榜单页打开时不再多等一次「拉配置」往返。
             try {
                 categoryOptions("all");
             } catch (Exception ignored) {}
-            // 预热榜单首页：Core 的 rank(offset=0) 有 180 秒缓存，
-            // 启动阶段提前拉一次，用户首次点榜单即可命中缓存，省掉一次网络往返。
+            // 榜单首页（未登录走榜单）
             try {
                 page("all", Repo.BOARD_RECOMMEND, "", 0, "");
+            } catch (Exception ignored) {}
+            // 首页推荐流（登录态走 foryou，与红果手机端同源）
+            try {
+                if (Session.loggedIn()) forYou(CH_RECOMMEND, 0, true);
+            } catch (Exception ignored) {}
+            // 刷剧/追剧页常用频道首屏
+            try {
+                page("all", Repo.BOARD_HOT, "", 0, "");
+            } catch (Exception ignored) {}
+            try {
+                page("all", Repo.BOARD_NEW, "", 0, "");
             } catch (Exception ignored) {}
         });
     }
@@ -72,6 +84,24 @@ public final class Browse {
         return fallback;
     }
 
+    /**
+     * 首屏缓存键：只缓存 offset=0 的第一页（体积可控），并纳入登录态区分，
+     * 避免未登录榜单缓存串到已登录推荐流。
+     */
+    private static String cacheKey(String prefix, String variant) {
+        return prefix + "|" + (Session.loggedIn() ? "in" : "out") + "|" + variant;
+    }
+
+    /** 后台静默刷新缓存：不阻塞调用方，失败即忽略（下次再试）。 */
+    private static void refreshCache(String key, JSONObject params, String action) {
+        ink.pengfei.lvguo.App.io().execute(() -> {
+            try {
+                JSONObject res = CoreBridge.call(action, params);
+                if (res != null && res.length() > 0) BrowseCache.put(key, res);
+            } catch (Exception ignored) { }
+        });
+    }
+
     public static Result forYou(int offset) throws Exception {
         return forYou(CH_RECOMMEND, offset, false);
     }
@@ -81,10 +111,23 @@ public final class Browse {
     }
 
     public static Result forYou(String channel, int offset, boolean first) throws Exception {
+        final String ch = channel == null || channel.isEmpty() ? CH_RECOMMEND : channel;
         JSONObject p = new JSONObject()
-                .put("channel", channel == null || channel.isEmpty() ? CH_RECOMMEND : channel)
+                .put("channel", ch)
                 .put("offset", Math.max(0, offset));
+        if (offset == 0) {
+            String key = cacheKey("foryou", ch);
+            JSONObject cached = BrowseCache.get(key);
+            if (cached != null) {
+                refreshCache(key, p, "foryou");
+                JSONObject pageObj = cached.optJSONObject("page");
+                Result r = parseResult(pageObj != null ? pageObj : cached);
+                r.session = ""; // 旧会话不复用，翻页由 Core 重建
+                return r;
+            }
+        }
         JSONObject res = CoreBridge.call("foryou", p);
+        if (offset == 0) BrowseCache.put(cacheKey("foryou", ch), res);
         JSONObject pageObj = res.optJSONObject("page");
         return parseResult(pageObj != null ? pageObj : res);
     }
@@ -103,13 +146,38 @@ public final class Browse {
                 .put("board", board == null || board.isEmpty() ? Repo.BOARD_RECOMMEND : board)
                 .put("offset", Math.max(0, offset))
                 .put("session", session == null ? "" : session);
+        if (offset == 0) {
+            String key = cacheKey("rank", board == null ? "" : board);
+            JSONObject cached = BrowseCache.get(key);
+            if (cached != null) {
+                refreshCache(key, p, "rank");
+                Result r = parseResult(cached);
+                r.session = "";
+                return r;
+            }
+        }
         JSONObject res = CoreBridge.call("rank", p);
+        if (offset == 0) BrowseCache.put(cacheKey("rank", board == null ? "" : board), res);
         return parseResult(res);
     }
 
     public static JSONObject categoryOptions(String type) throws Exception {
-        JSONObject res = CoreBridge.call("category.options", new JSONObject()
-                .put("type", type == null || type.isEmpty() ? "all" : type));
+        final String t = type == null || type.isEmpty() ? "all" : type;
+        JSONObject p = new JSONObject().put("type", t);
+        String key = "catopt|" + t;
+        JSONObject cached = BrowseCache.get(key);
+        if (cached != null) {
+            applyFilterGroups(cached);
+            refreshCache(key, p, "category.options");
+            return cached;
+        }
+        JSONObject res = CoreBridge.call("category.options", p);
+        if (res != null && res.length() > 0) BrowseCache.put(key, res);
+        applyFilterGroups(res);
+        return res;
+    }
+
+    private static void applyFilterGroups(JSONObject res) {
         JSONArray boards = res.optJSONArray("boards");
         if (boards != null && boards.length() > 0) {
             JSONObject b0 = boards.optJSONObject(0);
@@ -117,17 +185,28 @@ public final class Browse {
                 cachedFilterGroups = b0.optJSONArray("groups");
             }
         }
-        return res;
     }
 
     public static Result categoryPage(String type, String board, JSONObject selected, int offset, String session) throws Exception {
+        final String t = type == null || type.isEmpty() ? "all" : type;
         JSONObject p = new JSONObject()
-                .put("type", type == null || type.isEmpty() ? "all" : type)
+                .put("type", t)
                 .put("board", board == null ? "" : board)
                 .put("selected", selected == null ? new JSONObject() : selected)
                 .put("offset", Math.max(0, offset))
                 .put("session", session == null ? "" : session);
+        if (offset == 0) {
+            String key = cacheKey("cat", t + "|" + (board == null ? "" : board) + "|" + (selected == null ? "" : selected.toString()));
+            JSONObject cached = BrowseCache.get(key);
+            if (cached != null) {
+                refreshCache(key, p, "category.list");
+                Result r = parseResult(cached);
+                r.session = "";
+                return r;
+            }
+        }
         JSONObject res = CoreBridge.call("category.list", p);
+        if (offset == 0) BrowseCache.put(cacheKey("cat", t + "|" + (board == null ? "" : board) + "|" + (selected == null ? "" : selected.toString())), res);
         return parseResult(res);
     }
 

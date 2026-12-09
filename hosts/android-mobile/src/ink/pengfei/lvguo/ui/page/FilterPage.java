@@ -129,7 +129,13 @@ public final class FilterPage extends Page {
             emptyPages=add.isEmpty()?emptyPages+1:0;
             boolean emptyDone=seen.isEmpty() && !hasMore;
             status.setText(emptyDone?"暂无相关短剧":"");status.setVisibility(emptyDone?View.VISIBLE:View.GONE);more.setText(hasMore?"加载更多":"没有更多了");more.setVisibility(View.GONE);
-            scroll.post(this::requestMoreIfNear);
+            // 首轮先出：Core 现在只返回一页就立即交付，这里首屏内容不足一屏时
+            // 后台静默续拉补齐（延迟触发，让首轮先完成渲染，用户先看到内容）。
+            if(hasMore && !add.isEmpty() && offset==0 && seen.size()<12){
+                scroll.postDelayed(this::requestMoreIfNear, 250);
+            }else{
+                scroll.post(this::requestMoreIfNear);
+            }
         });}catch(Exception error){host.runOnUiThread(()->{if(token!=generation)return;loading=false;grid.finishLoading();status.setVisibility(View.VISIBLE);status.setText("加载失败");more.setText("重试");more.setVisibility(View.VISIBLE);more.setFocusable(true);});}});
     }
     @Override public void onShow(){if(!started){started=true;grid.showLoading();loadCategoryOptions();}}

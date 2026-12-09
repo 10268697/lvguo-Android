@@ -979,7 +979,10 @@ impl Content {
             session: session.to_string(),
         };
         let mut seen = HashSet::new();
-        for _ in 0..4 {
+        // 首轮即返回：只拉一页上游结果就交给客户端展示，剩余由客户端用 next/session
+        // 继续翻页补齐（Java 宿主会自动续拉）。原来这里最多串行 4 轮凑够 12 条，
+        // 导致分类页首屏要等 1~2 秒；改为单轮后首屏只等一次网络往返。
+        for _ in 0..1 {
             let part = match self
                 .page(cookie, typ, &board_id, &anchor, out.next, &out.session)
                 .await
