@@ -211,6 +211,12 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 lp.topMargin = top; lp.bottomMargin = bottom; mContent.setLayoutParams(lp);
             }
         }
+        // 覆盖层整页同样让出状态栏：与 mContent 保持一致，杜绝二级页返回栏/标题钻进状态栏
+        if (mOverlay != null && mOverlay.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams olp = (FrameLayout.LayoutParams) mOverlay.getLayoutParams();
+            int top = Ui.statusBarHeight(this);
+            if (olp.topMargin != top) { olp.topMargin = top; mOverlay.setLayoutParams(olp); }
+        }
         // 底部导航栏同理：沉浸时向下延伸 navBarHeight 盖住透明导航栏保持颜色连贯；
         // 刷剧页非沉浸时收回，避免菜单栏与虚拟导航键之间露出一条白带。
         if (mRail != null && mRail.getLayoutParams() != null) {
@@ -259,8 +265,11 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mOverlay = new FrameLayout(this);
         mOverlay.setVisibility(View.GONE);
         mOverlay.setBackgroundColor(Ui.BG);
-        mRoot.addView(mOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // 覆盖层整页（设置→关于、查看全部、详情…）也必须让出状态栏，否则页内顶部返回栏/标题会钻进状态栏
+        FrameLayout.LayoutParams overlayLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        overlayLp.topMargin = Ui.statusBarHeight(this);
+        mRoot.addView(mOverlay, overlayLp);
 
         setContentView(mRoot);
     }
