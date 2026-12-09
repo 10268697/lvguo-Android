@@ -3,10 +3,9 @@
 <img src="docs/assets/icon.png" width="128" height="128" alt="绿果手机版">
 
 # 绿果手机版
-
 **竖屏触屏，随手追剧——为手机打造的绿果客户端。**
 
-核心引擎 **`lvguo-core`（1.2.4 · ABI v1）** × Android 竖屏触屏发行版（**3.2.5**）
+核心引擎 **`lvguo-core`（ABI v1）**
 
 [![Client Release](https://img.shields.io/badge/client-v3.2.5-2ea44f?style=flat-square)](../../releases/tag/v3.2.5)
 [![Core ABI](https://img.shields.io/badge/core-1.2.4%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
@@ -15,21 +14,15 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
 [下载 v3.2.5](../../releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
-
-<br>
-
-<img src="docs/screenshots/01-home.png" width="300" alt="绿果手机版首页">
-
 </div>
 
 ---
 
 ## 简介
 
-这是从上游 `Amor5207/lvguo-core` 的 TV 版 fork 出来的**手机竖屏触控版本**，只保留手机版宿主（`hosts/android-mobile`）与共享核心（`core`）。界面按手机触屏重新排版：竖屏锁屏、手势拖动进度、倍速与选集、7 档弹幕显示区域、两级设置菜单、沉浸式系统栏适配，以及双架构（arm64-v8a / armeabi-v7a）单 APK 打包。
+这是从上游 `Amor5207/lvguo-core` 的 TV 版 fork 出来的修改的**手机竖屏触控版本**，只保留手机版宿主（`hosts/android-mobile`）与共享核心（`core`）。界面按手机触屏重新排版：竖屏锁屏、手势拖动进度、倍速与选集、7 档弹幕显示区域、两级设置菜单、沉浸式系统栏适配，以及双架构（arm64-v8a / armeabi-v7a）单 APK 打包。
 
-- 手机版版本：**3.2.5**
-- 核心引擎：**lvguo-core 1.2.4（ABI v1）**
+- 核心引擎：**lvguo-core**
 - Android：**6.0+**
 - 许可：GPL-3.0
 
@@ -60,12 +53,9 @@
   <tr>
     <td align="center"><b>首页</b><br><img src="docs/screenshots/01-home.png" width="180" alt="首页"></td>
     <td align="center"><b>榜单</b><br><img src="docs/screenshots/02-rank.png" width="180" alt="榜单"></td>
-    <td align="center"><b>分类</b><br><img src="docs/screenshots/03-category.png" width="180" alt="分类"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>刷剧 / 播放</b><br><img src="docs/screenshots/04-feed.png" width="180" alt="刷剧播放"></td>
-    <td align="center"><b>我的</b><br><img src="docs/screenshots/05-me.png" width="180" alt="我的"></td>
+     <td align="center"><b>我的</b><br><img src="docs/screenshots/05-me.png" width="180" alt="我的"></td>
     <td align="center"><b>设置</b><br><img src="docs/screenshots/06-settings.png" width="180" alt="设置"></td>
+    <td align="center"><b>刷剧 / 播放</b><br><img src="docs/screenshots/04-feed.png" width="180" alt="刷剧播放"></td>
   </tr>
 </table>
 
