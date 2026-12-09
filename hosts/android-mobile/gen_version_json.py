@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--version-code", type=int, required=True)
     ap.add_argument("--notes", default="")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--url", default="", help="自定义 APK 下载地址；留空则使用分发渠道直链（本地发布流程）")
     args = ap.parse_args()
 
     apk = Path(args.apk)
@@ -37,11 +38,12 @@ def main():
     sha256 = hashlib.sha256(data).hexdigest()
     size = len(data)
 
+    apk_url = args.url or f"{BASE_URL}/lvguo-mobile.apk?={SHARECODE}"
     info = {
         "update": True,
         "versionName": args.version_name,
         "versionCode": args.version_code,
-        "url": f"{BASE_URL}/lvguo-mobile.apk?={SHARECODE}",
+        "url": apk_url,
         "sha256": sha256,
         "size": size,
         "notes": args.notes,

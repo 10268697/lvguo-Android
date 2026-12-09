@@ -1,0 +1,130 @@
+name: 绿果手机版 APK 构建与发布
+
+# 触发方式：
+#   1) 打 tag  v<VERSION_NAME>  例如 v3.2.0-mobile  → 自动构建、签名、发布 Release
+#   2) 手动在 Actions 页面点 Run workflow（可临时覆盖版本号/更新说明）
+# 版本号以 hosts/android-mobile/version.properties 为唯一来源（tag 仅作触发与 Release 标题）。
+
+on:
+  push:
+    tags: [ 'v*-mobile' ]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '临时版本名（留空则用 version.properties）'
+        required: false
+        default: ''
+      version_code:
+        description: '临时版本号整数（留空则用 version.properties）'
+        required: false
+        default: ''
+      notes:
+        description: '本次更新说明（Release 正文）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 手机版 APK（arm64-v8a / armeabi-v7a）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 读取版本信息
+        id: ver
+        run: |
+          NAME="$(grep -E '^VERSION_NAME=' hosts/android-mobile/version.properties | cut -d= -f2)"
+          CODE="$(grep -E '^VERSION_CODE=' hosts/android-mobile/version.properties | cut -d= -f2)"
+          [ -n "${{ inputs.version_name }}" ] && NAME="${{ inputs.version_name }}"
+          [ -n "${{ inputs.version_code }}" ] && CODE="${{ inputs.version_code }}"
+          NOTES="${{ inputs.notes }}"
+          [ -z "$NOTES" ] && NOTES="绿果手机版 ${NAME} 自动构建发布"
+          APK="lvguo-mobile-${NAME}.apk"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-ndk
+
+      - name: 安装 Android SDK 与 NDK 26.3
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+
+      - name: 交叉编译核心 liblvguo_core.so（32/64 位）
+        run: |
+          NDK="$ANDROID_SDK_ROOT/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android23-clang"
+          export CC_aarch64_linux_android="$NDK/aarch64-linux-android23-clang"
+          export AR_aarch64_linux_android="$NDK/llvm-ar"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK/armv7a-linux-androideabi23-clang"
+          export CC_armv7_linux_androideabi="$NDK/armv7a-linux-androideabi23-clang"
+          export AR_armv7_linux_androideabi="$NDK/llvm-ar"
+          cargo build -p lvguo-core --release --target aarch64-linux-android
+          cargo build -p lvguo-core --release --target armv7-linux-androideabi
+
+      - name: 恢复签名密钥
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::缺少 Secret ANDROID_KEYSTORE_BASE64，无法签名。请先在仓库 Settings → Secrets 配置。"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "LVGUO_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: 打包并签名 APK
+        env:
+          LVGUO_STORE_PASSWORD: ${{ secrets.LVGUO_STORE_PASSWORD }}
+          LVGUO_KEY_PASSWORD: ${{ secrets.LVGUO_KEY_PASSWORD }}
+          LVGUO_KEY_ALIAS: ${{ secrets.LVGUO_KEY_ALIAS }}
+        run: |
+          mkdir -p out
+          python3 hosts/android-mobile/build_apk.py \
+            --abi all \
+            --version-name "${{ steps.ver.outputs.name }}" \
+            --version-code "${{ steps.ver.outputs.code }}" \
+            --out "out/${{ steps.ver.outputs.apk }}"
+
+      - name: 生成更新清单 version.json
+        run: |
+          python3 hosts/android-mobile/gen_version_json.py \
+            --apk "out/${{ steps.ver.outputs.apk }}" \
+            --version-name "${{ steps.ver.outputs.name }}" \
+            --version-code "${{ steps.ver.outputs.code }}" \
+            --notes "${{ steps.ver.outputs.notes }}" \
+            --url "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.ver.outputs.apk }}" \
+            --out "out/version.json"
+
+      - name: 发布到 GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK="out/${{ steps.ver.outputs.apk }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" out/version.json --clobber
+          else
+            gh release create "$TAG" "$APK" out/version.json \
+              --title "$TAG" \
+              --notes "${{ steps.ver.outputs.notes }}"
+          fi
