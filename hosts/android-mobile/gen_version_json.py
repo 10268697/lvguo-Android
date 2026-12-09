@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """生成手机版软件更新清单 version.json（供 App 检查更新使用）。
 
-字段与 hosts/android-mobile 的 UpdateInfo 对齐。下载地址为本项目分发渠道 APK 直链，
-必须带 ，否则 403。每次发布新 APK 都要用本脚本刷新清单。
+字段与 hosts/android-mobile 的 UpdateInfo 对齐。下载地址默认为本项目 GitHub Releases
+最新版的 APK 直链；也可用 --url 显式指定（CI 打包时传带 tag 的精确直链）。
 
 用法：
   python gen_version_json.py \
       --apk C:/.../dist/lvguo-mobile.apk \
-      --version-name 3.1.17-mobile --version-code 3110 \
-      --notes "关于页改单栏、软件更新改从分发渠道、清理TV残留" \
-      --out C:/.../download-site/version.json
+      --version-name 3.2.0-mobile --version-code 3200 \
+      --notes "更新说明" \
+      --out C:/.../out/version.json
 """
 
 import argparse
@@ -17,8 +17,7 @@ import hashlib
 import json
 from pathlib import Path
 
-BASE_URL = "https://github.com/10268697/lvguo-Android/releases/latest/download"
-SHARECODE = "latest"
+DEFAULT_RELEASE_URL = "https://github.com/10268697/lvguo-Android/releases/latest/download/lvguo-mobile.apk"
 
 
 def main():
@@ -28,7 +27,7 @@ def main():
     ap.add_argument("--version-code", type=int, required=True)
     ap.add_argument("--notes", default="")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--url", default="", help="自定义 APK 下载地址；留空则使用分发渠道直链（本地发布流程）")
+    ap.add_argument("--url", default="", help="自定义 APK 下载地址；留空则使用 GitHub Releases 最新版直链")
     args = ap.parse_args()
 
     apk = Path(args.apk)
@@ -38,7 +37,7 @@ def main():
     sha256 = hashlib.sha256(data).hexdigest()
     size = len(data)
 
-    apk_url = args.url or f"{BASE_URL}/lvguo-mobile.apk?={SHARECODE}"
+    apk_url = args.url or DEFAULT_RELEASE_URL
     info = {
         "update": True,
         "versionName": args.version_name,

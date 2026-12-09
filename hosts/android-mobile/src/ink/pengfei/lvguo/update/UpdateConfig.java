@@ -11,10 +11,10 @@ import android.content.pm.PackageManager;
 final class UpdateConfig {
     private UpdateConfig() {}
 
-    /** 手机版软件更新（APK）从本项目分发渠道的静态清单读取；必须带  才能访问。 */
+    /** 手机版软件更新（APK）从本项目 GitHub Releases 的 version.json 读取；latest 自动指向最新发布。 */
     static final String VERSION_URL = "https://github.com/10268697/lvguo-Android/releases/latest/download/version.json";
 
-    /** 原更新登记服务，仅作为分发渠道不可达时的兜底。 */
+    /** 原更新登记服务，仅作为 GitHub Releases 不可达时的兜底。 */
     static volatile String BASE = "https://update.pengfei.ink";   // 非 final 仅为测试可替换
 
     /** 渠道由安装包清单的 lvguo.update.channel 决定（stable / test），默认正式版。 */
