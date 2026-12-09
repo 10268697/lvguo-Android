@@ -80,7 +80,9 @@ public class CardGrid extends LinearLayout {
         int columns = Math.max(1,
                 (available + mGap) / (Ui.dp(getContext(), mTargetW + 4) + mGap));
         float density = getResources().getDisplayMetrics().density;
-        int widthDp = Math.max(60, Math.min(mTargetW + 24,
+        // 上限放宽到 190dp：窄屏（2 列）时卡片仍按原尺寸，宽屏（2 列）时卡片能放大填满，
+        // 避免「可用宽度大但卡片被锁在 154dp、剩余空间全挤成列间距」的稀疏观感。
+        int widthDp = Math.max(60, Math.min(mTargetW + 60,
                 (int) (((available - mGap * (columns - 1)) / columns - Ui.dp(getContext(), 4)) / density)));
         int cardOuter=Ui.dp(getContext(),widthDp+4);
         int columnGap=columns>1?Math.max(Ui.dp(getContext(),8),(available-columns*cardOuter)/(columns-1)):mGap;

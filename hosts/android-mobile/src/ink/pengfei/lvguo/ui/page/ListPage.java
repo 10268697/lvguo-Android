@@ -60,11 +60,11 @@ public class ListPage extends Page {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         LinearLayout col = Ui.column(ctx);
-        Ui.padding(col, 64, 40, 64, 48);
+        Ui.padding(col, 16, 24, 16, 32);
         col.setClipChildren(false);
         LinearLayout head = Ui.row(ctx);
         head.setGravity(Gravity.BOTTOM);
-        head.addView(Ui.text(ctx, title, 28, Ui.TEXT, true));
+        head.addView(Ui.text(ctx, title, 24, Ui.TEXT, true));
         count = Ui.text(ctx, "", 15, Ui.TEXT_3, false);
         LinearLayout.LayoutParams cl = Ui.lp(-2, -2); cl.leftMargin = Ui.dp(ctx, 14); cl.bottomMargin = Ui.dp(ctx, 4);
         head.addView(count, cl);

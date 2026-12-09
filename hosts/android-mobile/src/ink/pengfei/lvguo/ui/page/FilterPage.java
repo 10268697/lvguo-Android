@@ -26,9 +26,9 @@ public final class FilterPage extends Page {
     @Override public boolean onBack(){if(scroll!=null&&scroll.getScrollY()>0){if(first!=null)first.requestFocus();scroll.post(()->scroll.smoothScrollTo(0,0));return true;}return false;}
     @Override protected View build(){
         scroll=new FocusScrollView(ctx);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);scroll.setFocusable(false);
-        LinearLayout col=Ui.column(ctx);Ui.padding(col,48,24,48,32);scroll.addView(col);
+        LinearLayout col=Ui.column(ctx);Ui.padding(col,16,20,16,28);scroll.addView(col);
         // 标题区压矮：去掉空的副标题占位，内容离顶部更近
-        TextView heading=Ui.text(ctx,rankMode?"榜单":"分类",26,Ui.TEXT,true);LinearLayout.LayoutParams hl=Ui.lp(-2,-2);hl.bottomMargin=Ui.dp(ctx,rankMode?6:10);col.addView(heading,hl);
+        TextView heading=Ui.text(ctx,rankMode?"榜单":"分类",22,Ui.TEXT,true);LinearLayout.LayoutParams hl=Ui.lp(-2,-2);hl.bottomMargin=Ui.dp(ctx,rankMode?6:10);col.addView(heading,hl);
         groups=Ui.column(ctx);groups.setClipChildren(false);groups.setClipToPadding(false);col.setClipChildren(false);col.setClipToPadding(false);col.addView(groups,Ui.lp(-1,-2));
         if(rankMode)addGroup("榜单",new String[]{"推荐","热播","新剧"},new String[]{Repo.BOARD_RECOMMEND,Repo.BOARD_HOT,Repo.BOARD_NEW},true);
         groups.addView(new ink.pengfei.lvguo.ui.widget.SkeletonView(ctx,ink.pengfei.lvguo.ui.widget.SkeletonView.FILTERS,4,0,4),Ui.lp(-1,-2));
@@ -49,7 +49,7 @@ public final class FilterPage extends Page {
         if(boards)lineLp.leftMargin=-Ui.dp(ctx,14);else if("体裁".equals(label)){lineLp.leftMargin=-Ui.dp(ctx,14);lineLp.bottomMargin=Ui.dp(ctx,4);}
         groups.addView(line,lineLp);
         for(int n=0;n<names.length;n++){
-            final String id=ids[n];TextView chip=Ui.text(ctx,!boards&&id.isEmpty()?"全部":names[n],boards?18:15,Ui.TEXT_2,false);chip.setSingleLine(true);chip.setFocusable(true);chip.setId(View.generateViewId());Ui.padding(chip,boards?14:10,0,boards?14:10,0);chip.setIncludeFontPadding(false);chip.setMinHeight(0);chip.setGravity(Gravity.CENTER);chip.setLineSpacing(0,1f);
+            final String id=ids[n];TextView chip=Ui.text(ctx,!boards&&id.isEmpty()?"全部":names[n],boards?16:15,Ui.TEXT_2,false);chip.setSingleLine(true);chip.setFocusable(true);chip.setId(View.generateViewId());Ui.padding(chip,boards?14:10,0,boards?14:10,0);chip.setIncludeFontPadding(false);chip.setMinHeight(0);chip.setGravity(Gravity.CENTER);chip.setLineSpacing(0,1f);
             chips.put(chip,new String[]{boards?"board":"filter",id,label});
             chip.setOnFocusChangeListener((v,has)->{paint();if(has){strip.post(()->strip.smoothScrollTo(Math.max(0,chip.getLeft()-(strip.getWidth()-chip.getWidth())/2),0));
                 // 回到最上面一行筛选时把页面滚回顶部，标题不被遮住

@@ -68,7 +68,7 @@ public class MePage extends Page {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         LinearLayout col = Ui.column(ctx);
-        Ui.padding(col, 48, 40, 48, 48);
+        Ui.padding(col, 16, 24, 16, 32);
         col.setClipChildren(false);
         scroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
 
@@ -77,16 +77,16 @@ public class MePage extends Page {
         head.setGravity(Gravity.CENTER_VERTICAL);
         Ui.padding(head, 0, 8, 0, 8);   // 资料区不套卡片底板，直接落在页面上
         RoundFrame frame = new RoundFrame(ctx, 36);
-        letter = Ui.text(ctx, "", 30, 0xFFFFFFFF, true);
+        letter = Ui.text(ctx, "", 26, 0xFFFFFFFF, true);
         letter.setGravity(Gravity.CENTER);
         letter.setBackgroundColor(Ui.PRIMARY_DIM);
         frame.addView(letter, new FrameLayout.LayoutParams(-1, -1));
         avatar = new ImageView(ctx);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
         frame.addView(avatar, new FrameLayout.LayoutParams(-1, -1));
-        head.addView(frame, Ui.lp(Ui.dp(ctx, 72), Ui.dp(ctx, 72)));
+        head.addView(frame, Ui.lp(Ui.dp(ctx, 64), Ui.dp(ctx, 64)));
         LinearLayout info = Ui.column(ctx);
-        name = Ui.text(ctx, "", 22, Ui.TEXT, true);
+        name = Ui.text(ctx, "", 18, Ui.TEXT, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(name, Ui.lp(-2, -2));
@@ -99,13 +99,13 @@ public class MePage extends Page {
         meta.setVisibility(View.GONE);
         LinearLayout.LayoutParams ml = Ui.lp(-2, -2); ml.topMargin = Ui.dp(ctx, 8);
         info.addView(meta, ml);
-        LinearLayout.LayoutParams il = Ui.lp(0, -2, 1); il.leftMargin = Ui.dp(ctx, 18);
+        LinearLayout.LayoutParams il = Ui.lp(0, -2, 1); il.leftMargin = Ui.dp(ctx, 10);
         head.addView(info, il);
         // 数据收进名字下方一行；右侧是三个常用入口：手机遥控 / 设置 / 退出登录
         stats = Ui.row(ctx);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         // 数字放在资料卡右侧（大号数字 + 小字说明），和左边的头像昵称左右平衡
-        LinearLayout.LayoutParams stl = Ui.lp(-2, -2); stl.rightMargin = Ui.dp(ctx, 16);
+        LinearLayout.LayoutParams stl = Ui.lp(-2, -2); stl.rightMargin = Ui.dp(ctx, 10);
         head.addView(stats, stl);
         // 设置、手机遥控各有自己的入口（左侧导航 / 首页右上角），这里只留快捷退出，放在资料卡最右边
         actionTiles = Ui.row(ctx);
@@ -125,7 +125,7 @@ public class MePage extends Page {
                 renderReservationArea();
             });
         }, this::scrollPageToTop);
-        actionTiles.addView(logout, Ui.lp(Ui.dp(ctx, 88), Ui.dp(ctx, 76)));
+        actionTiles.addView(logout, Ui.lp(Ui.dp(ctx, 60), Ui.dp(ctx, 52)));
         head.addView(actionTiles, Ui.lp(-2, -2));
         phoneButton = logout;
         logout.setId(View.generateViewId());
@@ -311,7 +311,7 @@ public class MePage extends Page {
         if (!in) {
             name.setText("未登录");
             letter.setText("游");
-            signature.setText("登录后同步手机红果的进度与收藏");
+            signature.setText("");   // 未登录时下方登录横幅已有同样说明，这里留空避免截断成「登录后同步…」
             meta.setVisibility(View.GONE);
             avatar.setImageDrawable(null);
             renderStats();
@@ -352,14 +352,14 @@ public class MePage extends Page {
         for (int i = 0; i < cells.size(); i++) {
             LinearLayout cell = Ui.column(ctx);
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView num = Ui.text(ctx, cells.get(i)[0], 30, Ui.TEXT, true);
+            TextView num = Ui.text(ctx, cells.get(i)[0], 20, Ui.TEXT, true);
             num.setGravity(Gravity.CENTER);
             cell.addView(num, Ui.lp(-2, -2));
-            TextView l = Ui.text(ctx, cells.get(i)[1], 14, Ui.TEXT_3, false);
+            TextView l = Ui.text(ctx, cells.get(i)[1], 12, Ui.TEXT_3, false);
             l.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams ll = Ui.lp(-2, -2); ll.topMargin = Ui.dp(ctx, 4);
             cell.addView(l, ll);
-            LinearLayout.LayoutParams cl = Ui.lp(-2, -2); if (i > 0) cl.leftMargin = Ui.dp(ctx, 44);
+            LinearLayout.LayoutParams cl = Ui.lp(-2, -2); if (i > 0) cl.leftMargin = Ui.dp(ctx, 16);
             stats.addView(cell, cl);
         }
     }
@@ -590,10 +590,10 @@ public class MePage extends Page {
         t.setFocusable(true);
         if (android.os.Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
         t.setContentDescription("退出账号");
-        IconView ic = new IconView(ctx, IconView.LOGOUT, 24);
-        t.addView(ic, Ui.lp(Ui.dp(ctx, 24), Ui.dp(ctx, 24)));
-        TextView tt = Ui.text(ctx, "退出账号", 13, Ui.TEXT_2, false);
-        LinearLayout.LayoutParams tl = Ui.lp(-2, -2); tl.topMargin = Ui.dp(ctx, 6);
+        IconView ic = new IconView(ctx, IconView.LOGOUT, 20);
+        t.addView(ic, Ui.lp(Ui.dp(ctx, 20), Ui.dp(ctx, 20)));
+        TextView tt = Ui.text(ctx, "退出账号", 11, Ui.TEXT_2, false);
+        LinearLayout.LayoutParams tl = Ui.lp(-2, -2); tl.topMargin = Ui.dp(ctx, 4);
         t.addView(tt, tl);
         Runnable paint = () -> {
             boolean f = t.isFocused();
