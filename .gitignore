@@ -16,5 +16,11 @@ hosts/android-mobile/.gradle/
 hosts/android-mobile/jniLibs/
 # Media3 依赖缓存需随仓库提交：CI 干净环境无法联网下载时（如 Maven 429 限流）可直接复用
 
+# Gradle / Kotlin + Compose 手机版宿主
+.gradle/
+local.properties
+build/
+hosts/android-mobile-kt/build/
+
 __pycache__/
 *.pyc

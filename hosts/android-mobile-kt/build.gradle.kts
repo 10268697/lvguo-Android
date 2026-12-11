@@ -1,0 +1,72 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "ink.pengfei.lvguo"
+    compileSdk = 37
+    compileSdkMinor = 2
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "ink.pengfei.lvguo"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 3280
+        versionName = "3.2.8"
+
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["updateChannel"] = "stable"
+
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    sourceSets {
+        getByName("main") {
+            res.srcDirs("src/main/res", "../android-mobile/res")
+            assets.srcDirs("src/main/assets")
+            jniLibs.srcDirs("src/main/jniLibs")
+        }
+    }
+}
+
+dependencies {
+    implementation(libs.activity.compose)
+    implementation(libs.compose.runtime)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.material)
+    implementation(libs.miuix.glass)
+    implementation(libs.miuix.blur)
+    implementation(libs.miuix.icons.symbol)
+    implementation(libs.miuix.nav)
+
+    implementation(files("../android-mobile/libs/zxing-core-3.5.3.jar"))
+    // 只复用锁定的 Media3 1.5.1 AAR 与其非 AndroidX 传递依赖。
+    // 旧构建脚本里连带下载的 kotlin-stdlib 1.8 / lifecycle 2.3.1 / androidx.core 1.8
+    // 会与 Kotlin 2.5 + activity-compose 1.13 冲突，改由 Gradle 解析新版。
+    implementation(
+        fileTree(
+            mapOf(
+                "dir" to "../android-mobile/third_party/hgtv_media3_dependencies",
+                "include" to listOf("media3-*.aar"),
+            ),
+        ),
+    )
+}
