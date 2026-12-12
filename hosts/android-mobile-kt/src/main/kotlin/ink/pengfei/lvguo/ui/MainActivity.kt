@@ -123,7 +123,12 @@ class MainActivity : ComponentActivity() {
                             Overlay.ABOUT -> AboutScreen(onBack = { overlay = Overlay.SETTINGS })
                             Overlay.HISTORY -> HistoryScreen(onOpen = { openDetail(it) }, onBack = { overlay = Overlay.NONE })
                             Overlay.NONE -> when (tab) {
-                                0 -> HomeScreen(onOpen = { openDetail(it) }, onSearch = { overlay = Overlay.SEARCH })
+                                0 -> HomeScreen(
+                                    onOpen = { openDetail(it) },
+                                    onSearch = { overlay = Overlay.SEARCH },
+                                    onRank = { overlay = Overlay.NONE; tab = 2 },
+                                    onCategory = { overlay = Overlay.NONE; tab = 3 },
+                                )
                                 1 -> FeedEntry()
                                 2 -> RankScreen(onOpen = { openDetail(it) })
                                 3 -> CategoryScreen(onOpen = { openDetail(it) })

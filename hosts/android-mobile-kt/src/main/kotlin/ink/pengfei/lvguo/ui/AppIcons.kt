@@ -33,6 +33,55 @@ object AppIcons {
             )
         }.build()
 
+    private fun buildStroke(name: String, width: Float, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = null,
+                fillAlpha = 0f,
+                stroke = SolidColor(Color.Black),
+                strokeAlpha = 1f,
+                strokeLineWidth = width,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+                strokeLineMiter = 1f,
+                pathFillType = PathFillType.NonZero,
+                pathBuilder = block,
+            )
+        }.build()
+
+    /** 首页右上角放大镜。 */
+    val Search: ImageVector = buildStroke("search", 2f) {
+        moveTo(10.8f, 4.5f)
+        curveTo(7.25f, 4.5f, 4.5f, 7.25f, 4.5f, 10.8f)
+        curveTo(4.5f, 14.35f, 7.25f, 17.1f, 10.8f, 17.1f)
+        curveTo(14.35f, 17.1f, 17.1f, 14.35f, 17.1f, 10.8f)
+        curveTo(17.1f, 7.25f, 14.35f, 4.5f, 10.8f, 4.5f)
+        close()
+        moveTo(13.4f, 13.4f)
+        lineTo(19f, 19f)
+    }
+
+    /** 精选大卡“立即播放”三角。 */
+    val Play: ImageVector = build("play") {
+        moveTo(7f, 4f)
+        lineTo(20f, 12f)
+        lineTo(7f, 20f)
+        close()
+    }
+
+    /** 胶囊按钮“>”。 */
+    val ChevronRight: ImageVector = buildStroke("chevron_right", 2.2f) {
+        moveTo(9f, 5f)
+        lineTo(16f, 12f)
+        lineTo(9f, 19f)
+    }
+
     val Home: ImageVector = build("home") {
         moveTo(12f, 2f)
         lineTo(2f, 10f)

@@ -251,7 +251,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         deck.addView(readyHint,hintLp);
 
         // 手机版竖屏：播放键与工具键分两行，避免窄屏上 10 个按钮挤在一行被裁切
-        LinearLayout transport=Ui.row(this);transport.setGravity(Gravity.CENTER_VERTICAL);transport.setClipChildren(false);transport.setClipToPadding(false);
+        LinearLayout transport=Ui.row(this);transportRow=transport;transport.setGravity(Gravity.CENTER_VERTICAL);transport.setClipChildren(false);transport.setClipToPadding(false);
         previousButton=addControl(transport,"",IconView.PREVIOUS,false,()->playAt(index-1));
         rewindButton=addControl(transport,"",IconView.REWIND,false,()->seekBy(-10000));
         playButton=addControl(transport,"",IconView.PAUSE,false,this::togglePause);
@@ -266,7 +266,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         LinearLayout.LayoutParams transportLp=Ui.lp(-1,dp(48));transportLp.topMargin=dp(6);deck.addView(transport,transportLp);
 
         // 第二行：倍速/选集/画质/弹幕/追剧（普通播放器另有「更多」），等宽均分保证窄屏不裁切
-        LinearLayout tools=Ui.row(this);tools.setGravity(Gravity.CENTER_VERTICAL);tools.setClipChildren(false);tools.setClipToPadding(false);
+        LinearLayout tools=Ui.row(this);feedToolsRow=tools;tools.setGravity(Gravity.CENTER_VERTICAL);tools.setClipChildren(false);tools.setClipToPadding(false);
         episodeButton=addControl(tools,"选集",IconView.EPISODES,false,this::openEpisodes);
         speedButton=addControl(tools,"倍速",IconView.SPEED,false,this::openSpeed);
         qualityButton=addControl(tools,"720P",IconView.QUALITY,false,this::openQuality);
@@ -287,14 +287,23 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                     :button==episodeButton?IconView.EPISODES:IconView.MORE);
         }
         LinearLayout.LayoutParams toolsLp=Ui.lp(-1,dp(56));toolsLp.topMargin=dp(2);deck.addView(tools,toolsLp);
-        if(feedMode) deck.setPadding(dp(12),dp(16),dp(12),dp(8));
+        if(feedMode){
+            deck.setPadding(dp(12),dp(16),dp(12),dp(8));
+            // 刷剧页照抄 lvguo-mobile：视频铺满，底部的播放/倍速排被右侧竖栏替代。
+            transportRow.setVisibility(View.GONE);
+            feedToolsRow.setVisibility(View.GONE);
+            readyHint.setVisibility(View.GONE);
+            time.setVisibility(View.GONE);
+        }
         updateSettingsLabels();
         root.addView(deck,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         // 刷剧/追剧页底部按钮不能被系统导航栏盖住：把导航栏 inset 补进控制条内边距。
-        final int deckBaseBottom=dp(feedMode?8:12);
+        final int deckBaseBottom=dp(feedMode?18:12);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
             int nav=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
             deck.setPadding(deck.getPaddingLeft(),deck.getPaddingTop(),deck.getPaddingRight(),deckBaseBottom+nav);
+            // 刷剧页没有悬浮底栏，进度条直接贴在系统导航栏上方（与 lvguo-mobile 的极简进度条一致）
+            if(feedMode && timeline!=null)timeline.setTranslationY(-(nav+dp(6)));
             return insets;
         });
 
@@ -2943,7 +2952,11 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private FrameLayout feedLayer,feedMask;
     private boolean feedFullscreen,feedMasked;
     private View feedInfo,feedHints;
-    private TextView feedTitle,feedMeta,feedTags,feedIntro;
+    private TextView feedTitle,feedIntro,feedFullButton;
+    private LinearLayout feedChannelRow;
+    private String feedChannelId=ink.pengfei.lvguo.net.Browse.CH_RECOMMEND;
+    private boolean feedChannelsBuilt;
+    private LinearLayout transportRow,feedToolsRow;
     private TextView feedFullscreenButton;
     private String feedShownKey="";
     private final Runnable hideFeedInfo=()->{if(feedMode && !overlayOpen())hideChrome();};
@@ -3028,28 +3041,55 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void buildFeedUi(){
         feedLayer=new FrameLayout(this);
-        time.setText("00:00 / --:--");
-        FrameLayout.LayoutParams timeLp=new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.TOP);
-        timeLp.leftMargin=dp(32);timeLp.topMargin=dp(24);feedLayer.addView(time,timeLp);
-        // 手机版：TV 遥控器提示改为触屏说明，并移到时间下方，避免窄屏上两行文字挤成一行
-        TextView keys=text("点击画面显示控制 · 底部按钮切集",11,0xAAFFFFFF,false);
-        keys.setSingleLine(true);feedHints=keys;
-        FrameLayout.LayoutParams kl=new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.TOP);
-        kl.leftMargin=dp(32);kl.topMargin=dp(46);feedLayer.addView(keys,kl);
+        time.setVisibility(View.GONE);
+
+        // 顶部居中频道标签，对齐红果/Flutter 刷剧页：白色文字 + 选中下划线。
+        HorizontalScrollView channelScroll=new HorizontalScrollView(this);
+        channelScroll.setHorizontalScrollBarEnabled(false);
+        feedChannelRow=Ui.row(this);
+        feedChannelRow.setGravity(Gravity.CENTER);
+        channelScroll.addView(feedChannelRow,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        FrameLayout.LayoutParams channelLp=new FrameLayout.LayoutParams(-2,dp(42),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        channelLp.topMargin=dp(38);
+        feedLayer.addView(channelScroll,channelLp);
+
+        // 右侧竖排互动栏：追剧 / 评论 / 更多。
+        LinearLayout rail=Ui.column(this);rail.setGravity(Gravity.CENTER_HORIZONTAL);
+        rail.addView(feedRailButton("追剧",IconView.STAR,this::toggleFavorite));
+        rail.addView(feedRailButton("评论",IconView.COMMENT,()->showComments(true)));
+        rail.addView(feedRailButton("更多",IconView.MORE,this::openPlaybackSettings));
+        FrameLayout.LayoutParams railLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);
+        railLp.rightMargin=dp(10);railLp.bottomMargin=dp(98);
+        feedLayer.addView(rail,railLp);
+
+        // 左下剧集信息 + 看完整版胶囊（去掉厚重通栏黑条，画面延展到玻璃底栏）。
         LinearLayout info=Ui.column(this);feedInfo=info;
-        feedTitle=text("",22,0xFFFFFFFF,true);feedTitle.setMaxLines(1);feedTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        feedTitle.setIncludeFontPadding(false);
+        feedTitle=text("",17,0xFFFFFFFF,true);
+        feedTitle.setMaxLines(1);feedTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        feedTitle.setIncludeFontPadding(false);feedTitle.setShadowLayer(dp(6),0,dp(1),0x80000000);
         info.addView(feedTitle,Ui.lp(-1,-2));
-        LinearLayout metadata=Ui.row(this);metadata.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams metadataLp=Ui.lp(-1,-2);metadataLp.topMargin=dp(6);info.addView(metadata,metadataLp);
-        feedMeta=text("",13,0xE6FFFFFF,true);feedMeta.setSingleLine(true);feedMeta.setIncludeFontPadding(false);
-        metadata.addView(feedMeta,Ui.lp(-2,-2));
-        feedTags=text("",13,0xB3FFFFFF,false);feedTags.setIncludeFontPadding(false);feedTags.setSingleLine(true);feedTags.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tagsLp=Ui.lp(0,-2,1f);tagsLp.leftMargin=dp(10);metadata.addView(feedTags,tagsLp);
-        feedIntro=text("",13,0xCCFFFFFF,false);feedIntro.setIncludeFontPadding(false);feedIntro.setMaxLines(2);feedIntro.setEllipsize(android.text.TextUtils.TruncateAt.END);feedIntro.setLineSpacing(dp(3),1f);
-        LinearLayout.LayoutParams introLp=Ui.lp(-1,-2);introLp.topMargin=dp(6);info.addView(feedIntro,introLp);
-        LinearLayout.LayoutParams detailsLp=Ui.lp(-1,-2);detailsLp.bottomMargin=dp(12);
-        deck.addView(info,0,detailsLp);
+        feedIntro=text("",12,0xD2FFFFFF,false);
+        feedIntro.setIncludeFontPadding(false);feedIntro.setMaxLines(2);
+        feedIntro.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        feedIntro.setLineSpacing(dp(3),1f);feedIntro.setShadowLayer(dp(5),0,dp(1),0x80000000);
+        LinearLayout.LayoutParams introLp=Ui.lp(-1,-2);introLp.topMargin=dp(5);info.addView(feedIntro,introLp);
+        feedFullButton=text("看完整版",13,0xFFFFFFFF,true);
+        feedFullButton.setBackground(Ui.roundStroke(this,0x2EFFFFFF,14,0x47FFFFFF,1));
+        feedFullButton.setGravity(Gravity.CENTER_VERTICAL);
+        feedFullButton.setPadding(dp(14),dp(9),dp(14),dp(9));
+        // 与 lvguo-mobile 一致：左侧绿色播放图标 + 中间文字 + 右侧箭头
+        ink.pengfei.lvguo.ui.IconDrawable playIcon=new ink.pengfei.lvguo.ui.IconDrawable(IconView.PLAY,Ui.PRIMARY);
+        int playPx=dp(14);playIcon.setBounds(0,0,playPx,playPx);
+        ink.pengfei.lvguo.ui.IconDrawable arrowIcon=new ink.pengfei.lvguo.ui.IconDrawable(IconView.CHEVRON_RIGHT,0xB3FFFFFF);
+        int arrowPx=dp(14);arrowIcon.setBounds(0,0,arrowPx,arrowPx);
+        feedFullButton.setCompoundDrawables(playIcon,null,arrowIcon,null);
+        feedFullButton.setCompoundDrawablePadding(dp(7));
+        feedFullButton.setOnClickListener(v->openEpisodes());
+        LinearLayout.LayoutParams fullLp=Ui.lp(-1,-2);fullLp.topMargin=dp(10);
+        info.addView(feedFullButton,fullLp);
+        LinearLayout.LayoutParams detailsLp=Ui.lp(-1,-2);detailsLp.bottomMargin=dp(8);
+        int idx=0;for(int i=0;i<deck.getChildCount();i++)if(deck.getChildAt(i)==feedTitle)idx=i+1;
+        deck.addView(info,Math.min(idx,deck.getChildCount()),detailsLp);
         root.addView(feedLayer,root.indexOfChild(danmaku)+1,new FrameLayout.LayoutParams(-1,-1));
         timeline.setEdgeToEdge(true);
         root.addView(timeline,root.indexOfChild(deck)+1,new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM));
@@ -3080,6 +3120,62 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             setFeedMask(true);
         }else{root.requestFocus();showFeedInfo();}
     }
+    /** 刷剧页右侧竖排按钮：图标在上、文字在下。 */
+    private TextView feedRailButton(String label,int icon,Runnable action){
+        TextView button=text(label,10,0xFFFFFFFF,false);
+        button.setGravity(Gravity.CENTER);button.setMinWidth(dp(46));
+        button.setShadowLayer(dp(6),0,dp(1),0x80000000);
+        ink.pengfei.lvguo.ui.IconDrawable d=new ink.pengfei.lvguo.ui.IconDrawable(icon,0xFFFFFFFF);
+        int px=dp(23);d.setBounds(0,0,px,px);
+        button.setCompoundDrawables(null,d,null,null);button.setCompoundDrawablePadding(dp(3));
+        button.setOnClickListener(v->{action.run();scheduleHide();});
+        return button;
+    }
+    /** 频道标签：与 lvguo-mobile 顶部居中标签一致——纯文字 + 选中下划线。 */
+    private void buildFeedChannelTabs(java.util.List<String[]> channels){
+        if(feedChannelRow==null)return;
+        feedChannelRow.removeAllViews();
+        for(String[] pair:channels){
+            String id=pair[0],label=pair[1];
+            LinearLayout tab=Ui.column(this);tab.setGravity(Gravity.CENTER_HORIZONTAL);
+            tab.setTag(id);
+            tab.setPadding(dp(11),dp(4),dp(11),dp(4));
+            TextView tv=text(label,14,0xB3FFFFFF,false);
+            tv.setGravity(Gravity.CENTER);tv.setIncludeFontPadding(false);
+            tv.setShadowLayer(dp(8),0,dp(1),0x8A000000);
+            tab.addView(tv,Ui.lp(-2,-2));
+            View bar=new View(this);
+            bar.setBackground(Ui.round(this,0xFFFFFFFF,2));
+            LinearLayout.LayoutParams barLp=new LinearLayout.LayoutParams(dp(16),dp(3));
+            barLp.topMargin=dp(3);
+            tab.addView(bar,barLp);
+            tab.setOnClickListener(v->{
+                String next=(String)v.getTag();
+                if(next.equals(feedChannelId))return;
+                feedChannelId=next;
+                paintFeedChannelTabs();
+                feedCursor=0;feedList.clear();feedSeen.clear();feedIndex=-1;
+                feedWant=-1;feedMore=true;feedLoading=false;
+                loadFeed();
+            });
+            feedChannelRow.addView(tab,Ui.lp(-2,-2));
+        }
+        paintFeedChannelTabs();
+    }
+    private void paintFeedChannelTabs(){
+        if(feedChannelRow==null)return;
+        for(int i=0;i<feedChannelRow.getChildCount();i++){
+            LinearLayout tab=(LinearLayout)feedChannelRow.getChildAt(i);
+            if(tab.getChildCount()<2)continue;
+            TextView tv=(TextView)tab.getChildAt(0);
+            View bar=tab.getChildAt(1);
+            boolean on=feedChannelId.equals(tab.getTag());
+            tv.setTextSize(on?15.5f:14.5f);
+            tv.setTextColor(on?0xFFFFFFFF:0xA6FFFFFF);
+            tv.setTypeface(null,on?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
+            bar.setVisibility(on?View.VISIBLE:View.INVISIBLE);
+        }
+    }
     /** 刷剧时过场封面铺满全屏（即使是竖屏封面也放大覆盖全屏，避免旧剧画面露在下方）；普通播放器恢复居中适配。 */
     private void feedCoverShape(boolean feed){
         if(switchCover==null)return;
@@ -3096,9 +3192,16 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(feedLoading || !feedMore)return;
         feedLoading=true;final int offset=feedCursor;final boolean first=feedList.isEmpty();
         if(first)setLoading(true,"正在准备刷剧…");
+        if(!feedChannelsBuilt){
+            feedChannelsBuilt=true;
+            App.io().execute(()->{
+                final java.util.List<String[]> channels=ink.pengfei.lvguo.net.Browse.feedChannels();
+                ui.post(()->{if(!destroyed&&feedMode){buildFeedChannelTabs(channels);}});
+            });
+        }
         App.io().execute(()->{
             ink.pengfei.lvguo.net.Browse.Result page=null;Exception failure=null;
-            try{page=ink.pengfei.lvguo.net.Browse.forYou(ink.pengfei.lvguo.net.Browse.CH_RECOMMEND,offset,first);}catch(Exception error){failure=error;}
+            try{page=ink.pengfei.lvguo.net.Browse.forYou(feedChannelId,offset,first);}catch(Exception error){failure=error;}
             final ink.pengfei.lvguo.net.Browse.Result result=page;final Exception error=failure;
             ui.post(()->{
                 if(destroyed)return;
@@ -3196,17 +3299,21 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(key.equals(feedShownKey))return;
         feedShownKey=key;
         feedTitle.setText(seriesTitle!=null && !seriesTitle.isEmpty()?seriesTitle:item!=null?item.title:"");
-        feedMeta.setText(number>0 && count>0?"第 "+number+" 集  /  全 "+count+" 集":count>0?"全 "+count+" 集":"");
-        feedMeta.setVisibility(feedMeta.length()>0?View.VISIBLE:View.GONE);
+        // 照抄 lvguo-mobile：弃用独立 meta/tags 行，集数信息已在「看完整版 · 第N集 / 全M集」胶囊里呈现。
+        String meta=number>0 && count>0?"第 "+number+" 集 / 全 "+count+" 集":count>0?"全 "+count+" 集":"";
         List<String> parts=new ArrayList<>();
         String heat=item==null?"":item.playText();if(!heat.isEmpty())parts.add(heat);
         String category=item==null||item.category==null?"":ink.pengfei.lvguo.net.Browse.categoryNames(item.category);
         int tags=0;for(String tag:category.split("[,，|/]")){tag=tag.trim();if(!tag.isEmpty() && tags++<3)parts.add(tag);}
-        feedTags.setText((feedMeta.length()>0 && !parts.isEmpty()?"·  ":"")+android.text.TextUtils.join("  ·  ",parts));
-        feedTags.setVisibility(parts.isEmpty()?View.GONE:View.VISIBLE);
-        LinearLayout.LayoutParams tagsLp=(LinearLayout.LayoutParams)feedTags.getLayoutParams();tagsLp.leftMargin=feedMeta.length()>0?dp(10):0;feedTags.setLayoutParams(tagsLp);
+        String tagsText=android.text.TextUtils.join("  ·  ",parts);
         String intro=seriesDetail!=null && seriesDetail.intro!=null && !seriesDetail.intro.trim().isEmpty()?seriesDetail.intro.trim():item!=null && item.intro!=null?item.intro.trim():"";
-        feedIntro.setText(intro);feedIntro.setVisibility(intro.isEmpty()?View.GONE:View.VISIBLE);
+        String desc=intro;
+        if(desc.isEmpty()){
+            if(!meta.isEmpty() && !tagsText.isEmpty())desc=meta+"  ·  "+tagsText;
+            else desc=!meta.isEmpty()?meta:tagsText;
+        }
+        feedIntro.setText(desc);feedIntro.setVisibility(desc.isEmpty()?View.GONE:View.VISIBLE);
+        if(feedFullButton!=null)feedFullButton.setText(number>0&&count>0?"看完整版 · 第"+number+"集 / 全"+count+"集":count>0?"看完整版 · 全"+count+"集":"看完整版");
         paintFeedActions();
     }
     private void feedProgress(int position,int duration){} // The normal player owns the progress track.

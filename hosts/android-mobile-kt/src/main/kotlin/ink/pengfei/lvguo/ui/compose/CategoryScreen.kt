@@ -2,29 +2,31 @@ package ink.pengfei.lvguo.ui.compose
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import ink.pengfei.lvguo.model.Series
 import ink.pengfei.lvguo.net.Browse
@@ -34,19 +36,20 @@ import java.util.UUID
 
 private data class FilterGroup(val name: String, val options: List<Pair<String, String>>, val selected: String = "")
 
-/** 分类：上游 selector 驱动的多组筛选 + 结果海报墙。 */
+/** 分类：1:1 照抄 lvguo-mobile——标题 + 纯文字多行筛选（随列表滚走）+ 三列结果海报墙。 */
 @Composable
 fun CategoryScreen(onOpen: (Series) -> Unit) {
+    val c = appColors()
     val items = remember { mutableStateListOf<Series>() }
     val groups = remember { mutableStateListOf<FilterGroup>() }
     val selected = remember { mutableStateOf(JSONObject()) }
-    val optionsReady = remember { mutableStateOf(false) }
-    val loading = remember { mutableStateOf(true) }
+    val loading = remember { mutableStateOf(false) }
     val more = remember { mutableStateOf(true) }
     val cursor = remember { mutableStateOf(0) }
     val session = remember { mutableStateOf(UUID.randomUUID().toString()) }
     val generation = remember { mutableStateOf(0) }
     val seen = remember { mutableSetOf<String>() }
+    val grid = rememberLazyGridState()
 
     fun load(reset: Boolean) {
         if (loading.value) return
@@ -55,10 +58,13 @@ fun CategoryScreen(onOpen: (Series) -> Unit) {
         val offset = if (reset) 0 else cursor.value
         val sel = selected.value
         runIo {
-            val result = Browse.categoryPage("all", Repo.BOARD_RECOMMEND, sel, offset, session.value)
+            val result = try {
+                Browse.categoryPage("all", Repo.BOARD_RECOMMEND, sel, offset, session.value)
+            } catch (ignored: Exception) { null }
             uiPost {
                 if (token != generation.value) return@uiPost
                 loading.value = false
+                if (result == null) return@uiPost
                 cursor.value = result.next
                 more.value = result.more
                 for (s in result.items) {
@@ -67,6 +73,12 @@ fun CategoryScreen(onOpen: (Series) -> Unit) {
                 }
             }
         }
+    }
+
+    fun restart() {
+        items.clear(); seen.clear(); cursor.value = 0
+        more.value = true; loading.value = false
+        load(true)
     }
 
     LaunchedEffect(Unit) {
@@ -86,62 +98,123 @@ fun CategoryScreen(onOpen: (Series) -> Unit) {
                     list.add(FilterGroup(row.optString("name"), pairs))
                 }
             }
-            uiPost { groups.addAll(list); optionsReady.value = true; loading.value = false; load(true) }
+            uiPost {
+                groups.addAll(list)
+                loading.value = false
+                load(true)
+            }
         }
     }
 
-    Column(Modifier.fillMaxSize().background(appColors().bg)) {
-        T(
-            "分类", 21, appColors().text, true,
-            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-        // 沿用旧版分类页排版：每组一行（左侧组名 + 右侧横向可滚动筛选），三行同时可见。
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 168.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
-        ) {
-            groups.forEachIndexed { index, group ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    T(group.name, 12, appColors().text3, modifier = Modifier.width(48.dp))
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState())
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
-                    ) {
-                        group.options.forEach { (id, label) ->
-                            val on = id == group.selected
-                            Box(
-                                modifier = Modifier.padding(end = 6.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                    .background(if (on) appColors().tint else appColors().surface)
-                                    .clickable {
-                                        val next = JSONObject(selected.value.toString())
-                                        if (id.isEmpty()) next.remove(group.name) else next.put(group.name, id)
-                                        selected.value = next
-                                        groups[index] = group.copy(selected = id)
-                                        items.clear(); seen.clear(); cursor.value = 0; more.value = true
-                                        loading.value = false
-                                        load(true)
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                            ) { T(label, 12, if (on) appColors().accent else appColors().text2, on) }
+    val lastVisible = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    LaunchedEffect(lastVisible, items.size) {
+        if (items.isNotEmpty() && lastVisible >= items.size - 4 && !loading.value && more.value) load(false)
+    }
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        AmbientBg {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = grid,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 「分类」标题 + 筛选行一起随列表自然滚动收起，不再固定占位
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().height(30.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            T("分类", 20, c.text, true)
+                            Spacer(Modifier.weight(1f))
+                            if (selected.value.length() > 0) {
+                                T(
+                                    "重置 (${selected.value.length()})", 12, c.accent, true,
+                                    modifier = Modifier.clickable {
+                                        selected.value = JSONObject()
+                                        groups.indices.forEach { groups[it] = groups[it].copy(selected = "") }
+                                        restart()
+                                    },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        groups.forEachIndexed { index, group ->
+                            FilterRow(group) { id ->
+                                val next = JSONObject(selected.value.toString())
+                                if (id.isEmpty()) next.remove(group.name) else next.put(group.name, id)
+                                selected.value = next
+                                groups[index] = group.copy(selected = id)
+                                restart()
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+
+                itemsIndexed(items) { i, s -> PosterCardM(s, null, onOpen) }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            loading.value && items.isNotEmpty() -> T("加载中…", 12, c.text3)
+                            !more.value && items.isNotEmpty() -> T("已经到底了", 11, c.text3)
+                            else -> Spacer(Modifier.height(12.dp))
                         }
                     }
                 }
             }
         }
-        Box(Modifier.weight(1f)) {
-            SeriesGrid(
-                items = items,
-                onOpen = onOpen,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                onNearEnd = { if (!loading.value && more.value) load(false) },
-            )
-        }
-        Box(Modifier.fillMaxWidth().padding(8.dp)) {
-            if (loading.value) T("加载中…", 13, appColors().text3)
-            else if (items.isEmpty()) T(if (optionsReady.value) "暂无相关短剧" else "分类加载失败，请重试", 13, appColors().text3)
+        if (loading.value && items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                T("加载中…", 13, c.text3)
+            }
+        } else if (items.isEmpty() && groups.isNotEmpty()) {
+            Box(Modifier.fillMaxSize().padding(top = 160.dp), contentAlignment = Alignment.TopCenter) {
+                T("暂无符合条件的剧集", 13, c.text3)
+            }
         }
     }
+}
+
+/** TV/PC 风格纯文字筛选行：左侧固定两字标题 + 竖线 + 默认「全部」起头 + 选中文字高亮（无气泡）。 */
+@Composable
+private fun FilterRow(group: FilterGroup, onSelect: (String) -> Unit) {
+    val c = appColors()
+    val title = remember(group.name) { shortRowTitle(group.name) }
+    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(title, 12, c.text3, true, maxLines = 1, modifier = Modifier.width(30.dp))
+        Box(Modifier.width(0.7.dp).height(12.dp).background(c.separator.copy(alpha = 0.7f)))
+        LazyRow(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(group.options.size) { i ->
+                val (id, label) = group.options[i]
+                val on = if (i == 0) (group.selected.isEmpty() || group.selected == id) else group.selected == id
+                T(
+                    if (i == 0) "全部" else label, 13,
+                    if (on) c.accent else c.text2,
+                    on,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(end = 14.dp)
+                        .clickable { onSelect(id) },
+                )
+            }
+        }
+    }
+}
+
+/** 行标题取前两个字（去掉冒号），与 lvguo-mobile 的 _shortRowTitle 一致。 */
+private fun shortRowTitle(raw: String): String {
+    val clean = raw.trim().replace(":", "").replace("：", "")
+    if (clean.length >= 2) return clean.substring(0, 2)
+    return clean.ifEmpty { "题材" }
 }

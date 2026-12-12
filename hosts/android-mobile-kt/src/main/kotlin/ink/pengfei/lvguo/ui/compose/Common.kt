@@ -3,6 +3,7 @@ package ink.pengfei.lvguo.ui.compose
 import android.os.Handler
 import android.os.Looper
 import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -31,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +50,17 @@ import ink.pengfei.lvguo.App
 import ink.pengfei.lvguo.img.ImageLoader
 import ink.pengfei.lvguo.model.Series
 import ink.pengfei.lvguo.ui.Ui
+
+/** 不依赖 material3 的矢量图标。 */
+@Composable
+fun VectorIcon(vector: ImageVector, tint: Color, modifier: Modifier = Modifier) {
+    Image(
+        imageVector = vector,
+        contentDescription = null,
+        modifier = modifier,
+        colorFilter = ColorFilter.tint(tint),
+    )
+}
 
 /** 后台执行 + 主线程回填，避免 Compose 状态在非主线程写入。 */
 private val MAIN = Handler(Looper.getMainLooper())
@@ -228,3 +245,138 @@ fun Backdrop(url: String?, height: Int = 220, content: @Composable androidx.comp
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, appColors().bg))))
     }
 }
+
+/** lvguo-mobile 的液态底色：两团柔和的环境光，让玻璃控件有透光层次。 */
+@Composable
+fun AmbientBg(content: @Composable () -> Unit) {
+    val c = appColors()
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Box(
+            Modifier
+                .size(340.dp)
+                .offset(x = (-80).dp, y = (-110).dp)
+                .clip(RoundedCornerShape(170.dp))
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            c.primary.copy(alpha = 0.17f),
+                            Color.Transparent,
+                        )
+                    )
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(300.dp)
+                .offset(x = 100.dp, y = 90.dp)
+                .clip(RoundedCornerShape(150.dp))
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            Color(0xFF3B9EF5).copy(alpha = 0.13f),
+                            Color.Transparent,
+                        )
+                    )
+                ),
+        )
+        content()
+    }
+}
+
+/** 顶部渐进遮罩：标题/胶囊压在内容上仍清晰，下沿自然消融。 */
+@Composable
+fun TopFade(height: Int = 100, alpha: Float = 0.9f) {
+    val bg = appColors().bg
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(height.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(bg.copy(alpha), bg.copy(alpha * 0.48f), Color.Transparent),
+                    endY = height * 2f,
+                )
+            ),
+    )
+}
+
+/** lvguo-mobile 同款海报卡：3:4.05 海报 + TOP 徽章 + 集数角标 + 单行标题/副标题。 */
+@Composable
+fun PosterCardM(s: Series, rank: Int? = null, onOpen: (Series) -> Unit) {
+    val c = appColors()
+    Column(Modifier.clickable { onOpen(s) }) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7407f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.surface2),
+        ) {
+            PosterImage(s.cover, Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color(0x61000000)))
+                ),
+            )
+            if (s.episodeCount > 0) {
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0x85000000))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ) { T("${s.episodeCount}集", 9, Color.White, true) }
+            }
+            if (rank != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(
+                            if (rank <= 3) Brush.horizontalGradient(
+                                listOf(Color(0xFFFF7A3D), Color(0xFFE63E6D))
+                            ) else Brush.horizontalGradient(listOf(Color(0x8E000000), Color(0x8E000000)))
+                        )
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ) { T("TOP${rank + 1}", 9, Color.White, true) }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        T(s.title?.ifEmpty { "未命名剧集" } ?: "未命名剧集", 12, c.text, true, maxLines = 1)
+        val sub = buildString {
+            if (s.playText().isNotEmpty()) append(s.playText())
+            else if (s.episodeCount > 0) append("全${s.episodeCount}集")
+            else if (!s.category.isNullOrEmpty()) append(s.category)
+        }
+        if (sub.isNotEmpty()) Spacer(Modifier.height(1.dp))
+        if (sub.isNotEmpty()) T(sub, 10, c.text2, maxLines = 1)
+    }
+}
+
+/** 三列海报网格，对应 lvguo-mobile 的 0.56 childAspectRatio。 */
+@Composable
+fun PosterGridM(
+    items: List<Series>,
+    onOpen: (Series) -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyGridState? = null,
+    ranks: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(14.dp, 12.dp, 14.dp, 100.dp),
+    onNearEnd: () -> Unit = {},
+) {
+    val gridState = state ?: rememberLazyGridState()
+    val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    LaunchedEffect(lastVisible, items.size) {
+        if (items.isNotEmpty() && lastVisible >= items.size - 6) onNearEnd()
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier.fillMaxSize(),
+        state = gridState,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        itemsIndexed(items) { i, s -> PosterCardM(s, if (ranks && i < 30) i else null, onOpen) }
+    }
+}
+
