@@ -6,10 +6,18 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
@@ -83,17 +91,29 @@ fun CategoryScreen(onOpen: (Series) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(appColors().bg)) {
-        T("分类", 21, appColors().text, true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).horizontalScroll(rememberScrollState())) {
+        T(
+            "分类", 21, appColors().text, true,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        // 沿用旧版分类页排版：每组一行（左侧组名 + 右侧横向可滚动筛选），三行同时可见。
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 168.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+        ) {
             groups.forEachIndexed { index, group ->
-                Column(modifier = Modifier.padding(end = 12.dp)) {
-                    T(group.name, 13, appColors().text3, modifier = Modifier.padding(top = 4.dp))
-                    Row {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    T(group.name, 12, appColors().text3, modifier = Modifier.width(48.dp))
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                    ) {
                         group.options.forEach { (id, label) ->
                             val on = id == group.selected
                             Box(
-                                modifier = Modifier.padding(end = 6.dp, bottom = 6.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                                modifier = Modifier.padding(end = 6.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                                     .background(if (on) appColors().tint else appColors().surface)
                                     .clickable {
                                         val next = JSONObject(selected.value.toString())
@@ -104,8 +124,8 @@ fun CategoryScreen(onOpen: (Series) -> Unit) {
                                         loading.value = false
                                         load(true)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) { T(label, 13, if (on) appColors().accent else appColors().text2, on) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) { T(label, 12, if (on) appColors().accent else appColors().text2, on) }
                         }
                     }
                 }

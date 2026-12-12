@@ -91,7 +91,7 @@ fun HomeScreen(
 
     Column(Modifier.fillMaxSize().background(appColors().bg)) {
         val first = items.firstOrNull()
-        Box(Modifier.fillMaxWidth().height(200.dp)) {
+        Box(Modifier.fillMaxWidth().height(148.dp)) {
             PosterImage(first?.cover, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, appColors().bg))))
             Row(
@@ -103,18 +103,18 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) { T("搜索短剧", 14, appColors().text) }
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                T(first?.title ?: "绿果短剧", 24, appColors().text, true, maxLines = 2)
+                T(first?.title ?: "绿果短剧", 19, appColors().text, true, maxLines = 1)
                 val meta = first?.let { buildString { if (it.episodeCount > 0) append(it.epText()); if (it.playText().isNotEmpty()) { if (isNotEmpty()) append(" · "); append(it.playText()) } } } ?: ""
                 if (meta.isNotEmpty()) T(meta, 13, appColors().text2)
             }
         }
 
         if (history.isNotEmpty()) {
-            T("继续观看", 17, appColors().text, true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            LazyRow(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            T("继续观看", 14, appColors().text, true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+            LazyRow(Modifier.fillMaxWidth().height(74.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 items(history) { h ->
                     Column(
-                        Modifier.width(78.dp).clickable {
+                        Modifier.width(56.dp).clickable {
                             val s = Series().apply {
                                 seriesId = h.seriesId
                                 title = h.title
@@ -124,10 +124,10 @@ fun HomeScreen(
                             onOpen(s)
                         },
                     ) {
-                        Box(Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(10.dp)).background(appColors().surface2)) {
+                        Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(8.dp)).background(appColors().surface2)) {
                             PosterImage(h.cover, Modifier.fillMaxSize())
                         }
-                        T(h.title ?: "", 12, appColors().text2, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                        T(h.title ?: "", 10, appColors().text2, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }

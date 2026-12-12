@@ -10,6 +10,15 @@
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
 
+    <!-- 一键跳转红果 App 登录：Android 11+ 需要声明包可见性 -->
+    <queries>
+        <package android:name="com.phoenix.read" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:host="www.hongguoduanju.com" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"

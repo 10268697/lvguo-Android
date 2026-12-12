@@ -50,8 +50,10 @@ import ink.pengfei.lvguo.ui.compose.appColors
 import ink.pengfei.lvguo.ui.compose.runIo
 import ink.pengfei.lvguo.ui.compose.uiPost
 import ink.pengfei.lvguo.update.UpdateManager
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 
 private enum class Overlay { NONE, DETAIL, SEARCH, SETTINGS, ABOUT, HISTORY }
 
@@ -100,7 +102,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppMain() {
         AppTheme {
-            Box(Modifier.fillMaxSize().background(appColors().bg)) {
+            // 玻璃底栏需要采样此层的内容：把主内容录进 LayerBackdrop，GlassNavigationBar 会实时模糊它。
+            val navBackdrop = rememberLayerBackdrop()
+            Box(Modifier.fillMaxSize().background(appColors().bg).layerBackdrop(navBackdrop)) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (overlay) {
@@ -132,21 +136,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    NavigationBar {
-                        val labels = listOf("首页", "刷剧", "榜单", "分类", "我的")
-                        val icons = listOf(AppIcons.Home, AppIcons.Feed, AppIcons.Rank, AppIcons.Grid, AppIcons.Me)
-                        labels.forEachIndexed { index, label ->
-                            NavigationBarItem(
-                                selected = tab == index && overlay == Overlay.NONE,
-                                onClick = {
-                                    if (index == 1) startFeed()
-                                    else { overlay = Overlay.NONE; tab = index }
-                                },
-                                icon = icons[index],
-                                label = label,
-                            )
-                        }
-                    }
+                    val labels = listOf("首页", "刷剧", "榜单", "分类", "我的")
+                    val icons = listOf(AppIcons.Home, AppIcons.Feed, AppIcons.Rank, AppIcons.Grid, AppIcons.Me)
+                    GlassNavigationBar(
+                        items = labels.mapIndexed { i, label -> GlassNavigationItem(icon = icons[i], label = label) },
+                        selectedIndex = tab,
+                        onSelect = { index ->
+                            if (index == 1) startFeed()
+                            else { overlay = Overlay.NONE; tab = index }
+                        },
+                        backdrop = navBackdrop,
+                        selectedColor = appColors().primary,
+                        unselectedColor = appColors().text3,
+                    )
                 }
             }
         }

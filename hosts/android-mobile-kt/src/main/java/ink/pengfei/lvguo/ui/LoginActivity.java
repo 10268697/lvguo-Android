@@ -1,6 +1,8 @@
 package ink.pengfei.lvguo.ui;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -228,6 +230,14 @@ public class LoginActivity extends Activity {
         refreshButton.setVisibility(View.GONE);
         LinearLayout.LayoutParams rl = Ui.lp(-2, Ui.dp(this, narrow ? 38 : 46)); rl.topMargin = Ui.dp(this, narrow ? 8 : 14);
         right.addView(refreshButton, rl);
+
+        // 一键跳转红果 App：先确保二维码会话有效，再唤起红果 App（未安装则打开网页版）。
+        // 用户在红果 App「我的 → 扫一扫」确认后，本页轮询会自动完成登录。
+        View oneTap = Ui.actionCentered(this, "一键跳转红果 App 登录", IconView.PLAY_CIRCLE, false);
+        oneTap.setOnClickListener(v -> openHongguoForLogin());
+        LinearLayout.LayoutParams ol = Ui.lp(-2, Ui.dp(this, narrow ? 40 : 48));
+        ol.topMargin = Ui.dp(this, narrow ? 6 : 10);
+        right.addView(oneTap, ol);
 
         // 按可用宽度等比分配左右两列（竖屏自动上下堆叠），保证小屏完整展示不裁切
         row.setGravity(portrait ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
@@ -754,6 +764,34 @@ public class LoginActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); active = false; ui.removeCallbacks(ticker); }
 
+    /** 通过红果官网链接唤起红果短剧 App；没有安装时退回浏览器网页版，二维码轮询继续在本页进行。 */
+    private void openHongguoForLogin() {
+        if (login == null || codeExpiresAt <= System.currentTimeMillis()) newCode();
+        hint.setText("已唤起红果 App · 请在「我的 → 扫一扫」确认");
+        final String web = "https://www.hongguoduanju.com/";
+        Intent target = null;
+        try {
+            Intent fromWeb = new Intent(Intent.ACTION_VIEW, Uri.parse(web));
+            fromWeb.setPackage("com.phoenix.read");
+            fromWeb.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (getPackageManager().resolveActivity(fromWeb, 0) != null) target = fromWeb;
+        } catch (Exception ignored) { }
+        if (target == null) {
+            try {
+                target = getPackageManager().getLaunchIntentForPackage("com.phoenix.read");
+                if (target != null) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            } catch (Exception ignored) { }
+        }
+        if (target != null) {
+            try { startActivity(target); return; } catch (Exception ignored) { }
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception error) {
+            hint.setText("无法打开红果 App，请先安装后再试");
+        }
+    }
+
     private void newCode() {
         final int gen = ++generation;
         hint.setText("正在获取二维码…");
@@ -823,7 +861,7 @@ public class LoginActivity extends Activity {
 
     private void dismissLogin() {
         if (RootActivity.current() == null || RootActivity.current().isFinishing()) {
-            startActivity(new android.content.Intent(this, RootActivity.class));
+            startActivity(new android.content.Intent(this, MainActivity.class));
         }
         finish();
     }
@@ -834,7 +872,7 @@ public class LoginActivity extends Activity {
 
     private void finishToApp() {
         if (RootActivity.current() == null || RootActivity.current().isFinishing()) {
-            startActivity(new android.content.Intent(this, RootActivity.class));
+            startActivity(new android.content.Intent(this, MainActivity.class));
         }
         finish();
     }

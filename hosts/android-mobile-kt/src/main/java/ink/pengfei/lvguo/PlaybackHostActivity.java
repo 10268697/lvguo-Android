@@ -290,6 +290,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(feedMode) deck.setPadding(dp(12),dp(16),dp(12),dp(8));
         updateSettingsLabels();
         root.addView(deck,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        // 刷剧/追剧页底部按钮不能被系统导航栏盖住：把导航栏 inset 补进控制条内边距。
+        final int deckBaseBottom=dp(feedMode?8:12);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
+            int nav=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+            deck.setPadding(deck.getPaddingLeft(),deck.getPaddingTop(),deck.getPaddingRight(),deckBaseBottom+nav);
+            return insets;
+        });
 
         centerToggle=new FrameLayout(this);
         centerToggle.setFocusable(true);centerToggle.setFocusableInTouchMode(true);centerToggle.setClickable(true);centerToggle.setContentDescription("播放或暂停");
