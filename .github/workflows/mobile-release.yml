@@ -69,7 +69,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          yes | "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;26.3.11579264"
+          yes | "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;26.3.11579264"
 
       - name: 交叉编译核心 liblvguo_core.so（arm64；v7a 已随 3.3.7 移除）
         run: |
