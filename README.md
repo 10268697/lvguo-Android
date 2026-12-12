@@ -7,14 +7,14 @@
 
 播放引擎 **`lvguo-core`（Rust，ABI v1）** · UI **Jetpack Compose + miuix 液态玻璃**
 
-[![Latest Release](https://img.shields.io/github/v/release/10268697/lvguo-Android?style=flat-square)](../../releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/10268697/lvguo-Android?style=flat-square)](https://github.com/10268697/lvguo-Android/releases/latest)
 [![Core ABI](https://img.shields.io/badge/core-1.2.4%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
 [![Android](https://img.shields.io/badge/Android-13%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#下载与安装)
 [![Arch](https://img.shields.io/badge/arch-arm64--v8a-0d9488?style=flat-square)](#下载与安装)
 [![APK Size](https://img.shields.io/badge/APK-~6%20MB-blue?style=flat-square)](#下载与安装)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[下载最新版](../../releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
+[下载最新版](https://github.com/10268697/lvguo-Android/releases/latest) · [功能特性](#功能特性) · [界面预览](#界面预览) · [仓库结构](#仓库结构) · [构建项目](#构建项目) · [自动发布](#自动发布) · [致谢](#致谢)
 </div>
 
 ---
@@ -36,10 +36,7 @@
 
 | 渠道 | 地址 | 说明 |
 |---|---|---|
-| GitHub Releases | [最新版](../../releases/latest) | CI 自动构建，真实 keystore 签名；应用内更新走 GitHub `version.json` |
-| 分发渠道 |  | 与 CI 同一套 keystore 签名；应用内更新走分发渠道 `version.json` |
-
-两个渠道使用**同一套 keystore 签名**，互相覆盖安装无需卸载；更新源彼此独立——GitHub 渠道的包只从 GitHub Releases 检查更新，分发渠道渠道的包只从分发渠道检查更新，互不混淆（由包内 `lvguo.update.source` 元数据区分）。
+| GitHub Releases | [最新版](https://github.com/10268697/lvguo-Android/releases/latest) | CI 自动构建，真实 keystore 签名；应用内更新走 GitHub `version.json` |
 
 ---
 
@@ -56,7 +53,7 @@
 - **登录**：红果短剧扫码登录，或「一键跳转红果」直达授权页确认，后台自动完成登录。
 - **主题**：跟随系统 / 浅色 / 深色 / 按时间段自动切换。
 - **系统栏**：普通页面 edge-to-edge 沉浸，播放 / 刷剧页不透明黑底。
-- **软件更新**：应用内检查更新按分发渠道走各自 `version.json`；Core 随 APK 一同编译发布。
+- **软件更新**：应用内检查更新走 GitHub Releases 的 `version.json`；Core 随 APK 一同编译发布。
 
 ---
 
@@ -123,11 +120,11 @@ cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/ 2>/dev/
 推送 tag `v<VERSION_NAME>`（例如 `v3.3.8`）触发 [`.github/workflows/mobile-release.yml`](.github/workflows/mobile-release.yml)：
 
 1. 交叉编译 Rust 核心（arm64）
-2. Gradle 构建两个变体：GitHub 渠道（默认）与分发渠道渠道（`-PlvguoUpdateSource=site`），均为真实 keystore 签名 + R8
+2. Gradle 构建 APK（真实 keystore 签名 + R8 混淆）
 3. Release 说明自动取自上一个 tag 以来的 commit 列表
-4. 发布到 GitHub Releases：`lvguo-mobile-<ver>.apk`（GitHub 渠道）、`lvguo-mobile-<ver>-site.apk`（分发渠道渠道）、`version.json`
+4. 发布到 GitHub Releases：`lvguo-mobile-<ver>.apk`、`version.json`
 
-需要在仓库 Settings → Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`LVGUO_STORE_PASSWORD`、`LVGUO_KEY_PASSWORD`、`LVGUO_KEY_ALIAS` 四个密钥。分发渠道渠道的 APK 随后同步到分发渠道并生成分发渠道的 `version.json`（指向分发渠道下载地址）。
+需要在仓库 Settings → Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`LVGUO_STORE_PASSWORD`、`LVGUO_KEY_PASSWORD`、`LVGUO_KEY_ALIAS` 四个密钥。
 
 ---
 

@@ -40,14 +40,14 @@ final class UpdateChecker {
         int cur = versionCode(c);
         String version = versionName(c);
         ua = c.getPackageName() + "/" + version + " (" + cur + ")";
-        // 手机版：优先从本项目分发渠道读取静态版本清单。
+        // 手机版：优先从静态版本清单读取最新版本。
         Result site = checkSite(c, cur);
         if (site.ok) return site;
-        // 分发渠道不可达时回退到原更新服务，保证更新能力不丢。
+        // 清单不可达时回退到原更新服务，保证更新能力不丢。
         return checkPackage(c, c.getPackageName(), cur, version);
     }
 
-    /** 从分发渠道 version.json 检查；清单由发布流程生成，字段与原更新服务一致。 */
+    /** 从静态 version.json 清单检查；清单由发布流程生成，字段与原更新服务一致。 */
     private static Result checkSite(Context c, int cur) {
         try {
             HttpURLConnection h = (HttpURLConnection) new URL(UpdateConfig.VERSION_URL).openConnection();

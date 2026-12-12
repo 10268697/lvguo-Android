@@ -30,17 +30,17 @@ internal object UpdateChecker {
         val cur = versionCode(c)
         val version = versionName(c)
         ua = c.packageName + "/" + version + " ($cur)"
-        // 手机版：优先从本项目分发渠道读取静态版本清单。
-        val site = checkSite(c, cur)
-        if (site.ok) return site
-        // 分发渠道不可达时回退到原更新服务，保证更新能力不丢。
+        // 手机版：优先从 GitHub Releases 读取静态版本清单。
+        val manifest = checkVersionJson(c, cur)
+        if (manifest.ok) return manifest
+        // 清单不可达时回退到原更新服务，保证更新能力不丢。
         return checkPackage(c, c.packageName, cur, version)
     }
 
-    /** 从分发渠道 version.json 检查；清单由发布流程生成，字段与原更新服务一致。 */
-    private fun checkSite(c: Context, cur: Int): Result {
+    /** 从 GitHub Releases 的 version.json 检查；清单由发布流程生成，字段与原更新服务一致。 */
+    private fun checkVersionJson(c: Context, cur: Int): Result {
         try {
-            val h = URL(UpdateConfig.versionUrl(c)).openConnection() as HttpURLConnection
+            val h = URL(UpdateConfig.VERSION_URL).openConnection() as HttpURLConnection
             try {
                 h.connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
                 h.readTimeout = UpdateConfig.READ_TIMEOUT_MS

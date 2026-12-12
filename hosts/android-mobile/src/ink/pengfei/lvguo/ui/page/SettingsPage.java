@@ -237,7 +237,7 @@ public class SettingsPage extends Page {
         }));
         // 账号不放在设置里：退出在「我的」页右上角
 
-        Section about = new Section("about", "关于软件", IconView.INFO, "APK 从分发渠道更新 · Core 随 APK 内置");
+        Section about = new Section("about", "关于软件", IconView.INFO, "APK 从 GitHub Releases 更新 · Core 随 APK 内置");
         String v = ""; try { v = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
         final String version = v.split("-")[0];
         // Core 由本项目自行编译并随 APK 发布，禁止上游热更覆盖自编译基线，故只读展示。

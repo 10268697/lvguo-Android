@@ -18,8 +18,6 @@ android {
 
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["updateChannel"] = "stable"
-        // 分发渠道：github（CI Release，默认）/ site（分发渠道）。构建分发渠道变体：-PlvguoUpdateSource=site
-        manifestPlaceholders["updateSource"] = (findProperty("lvguoUpdateSource") as String?) ?: "github"
 
         vectorDrawables {
             useSupportLibrary = true

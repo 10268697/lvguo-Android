@@ -52,11 +52,9 @@ jobs:
             [ -z "$NOTES" ] && NOTES="绿果手机版 ${NAME} 自动构建发布"
           fi
           APK="lvguo-mobile-${NAME}.apk"
-          APK_SITE="lvguo-mobile-${NAME}-site.apk"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          echo "apk_site=$APK_SITE" >> "$GITHUB_OUTPUT"
           {
             echo "notes<<NOTES_EOF"
             echo "$NOTES"
@@ -112,7 +110,7 @@ jobs:
              hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
           cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/core_version.txt 2>/dev/null || true
 
-      - name: 写入版本号并打包签名 APK（GitHub 渠道 + 分发渠道渠道）
+      - name: 写入版本号并打包签名 APK
         env:
           LVGUO_KEYSTORE: ${{ env.LVGUO_KEYSTORE }}
           LVGUO_STORE_PASSWORD: ${{ secrets.LVGUO_STORE_PASSWORD }}
@@ -124,14 +122,9 @@ jobs:
           sed -i "s/versionCode = .*/versionCode = ${VERSION_CODE}/" hosts/android-mobile-kt/build.gradle.kts
           sed -i "s/versionName = .*/versionName = \"${VERSION_NAME}\"/" hosts/android-mobile-kt/build.gradle.kts
           mkdir -p out
-          # GitHub 渠道（默认）：应用内检查更新走 GitHub Releases
           sh ./gradlew :mobile:assembleRelease --no-daemon
           cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
              "out/${{ steps.ver.outputs.apk }}"
-          # 分发渠道渠道：应用内检查更新走分发渠道 version.json，同一套 keystore 签名
-          sh ./gradlew :mobile:assembleRelease -PlvguoUpdateSource=site --no-daemon
-          cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
-             "out/${{ steps.ver.outputs.apk_site }}"
 
       - name: 生成更新清单 version.json
         env:
@@ -152,11 +145,10 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           APK="out/${{ steps.ver.outputs.apk }}"
-          APK_SITE="out/${{ steps.ver.outputs.apk_site }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$APK_SITE" out/version.json --clobber
+            gh release upload "$TAG" "$APK" out/version.json --clobber
           else
-            gh release create "$TAG" "$APK" "$APK_SITE" out/version.json \
+            gh release create "$TAG" "$APK" out/version.json \
               --title "$TAG" \
               --notes "$NOTES"
           fi

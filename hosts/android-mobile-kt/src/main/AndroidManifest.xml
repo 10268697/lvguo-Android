@@ -31,7 +31,6 @@
         android:usesCleartextTraffic="true">
 
         <meta-data android:name="lvguo.update.channel" android:value="${updateChannel}" />
-        <meta-data android:name="lvguo.update.source" android:value="${updateSource}" />
 
         <provider android:name=".update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"
