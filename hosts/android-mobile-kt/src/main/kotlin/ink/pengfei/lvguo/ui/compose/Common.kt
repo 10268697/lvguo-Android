@@ -6,6 +6,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -333,11 +334,17 @@ fun TopFade(height: Int = 100, alpha: Float = 0.9f) {
     )
 }
 
-/** lvguo-mobile 同款海报卡：3:4.05 海报 + TOP 徽章 + 集数角标 + 单行标题/副标题。 */
+/** lvguo-mobile 同款海报卡：3:4.05 海报 + TOP 徽章 + 集数角标 + 单行标题/副标题。onLongPress 用于观看历史长按删除。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PosterCardM(s: Series, rank: Int? = null, onOpen: (Series) -> Unit) {
+fun PosterCardM(s: Series, rank: Int? = null, onOpen: (Series) -> Unit, onLongPress: (() -> Unit)? = null) {
     val c = appColors()
-    Column(Modifier.clickable { onOpen(s) }) {
+    val click = if (onLongPress != null) {
+        Modifier.combinedClickable(onClick = { onOpen(s) }, onLongClick = onLongPress)
+    } else {
+        Modifier.clickable { onOpen(s) }
+    }
+    Column(click) {
         Box(
             Modifier
                 .fillMaxWidth()

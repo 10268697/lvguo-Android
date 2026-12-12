@@ -175,6 +175,42 @@ object AppIcons {
         close()
     }
 
+    /** 我的页头像占位（人形描边）。 */
+    val Person: ImageVector = buildStroke("person", 2f) {
+        moveTo(15.6f, 8.2f)
+        curveTo(15.6f, 10.19f, 13.99f, 11.8f, 12f, 11.8f)
+        curveTo(10.01f, 11.8f, 8.4f, 10.19f, 8.4f, 8.2f)
+        curveTo(8.4f, 6.21f, 10.01f, 4.6f, 12f, 4.6f)
+        curveTo(13.99f, 4.6f, 15.6f, 6.21f, 15.6f, 8.2f)
+        close()
+        moveTo(4.5f, 19.5f)
+        curveTo(4.5f, 15.66f, 7.92f, 13.6f, 12f, 13.6f)
+        curveTo(16.08f, 13.6f, 19.5f, 15.66f, 19.5f, 19.5f)
+    }
+
+    /** ID 复制小图标。 */
+    val Copy: ImageVector = buildStroke("copy", 2f) {
+        moveTo(9f, 9f)
+        lineTo(19f, 9f)
+        lineTo(19f, 19f)
+        lineTo(9f, 19f)
+        close()
+        moveTo(15f, 9f)
+        lineTo(15f, 5f)
+        lineTo(5f, 5f)
+        lineTo(5f, 15f)
+        lineTo(9f, 15f)
+    }
+
+    /** 返回顶部悬浮钮。 */
+    val ArrowUp: ImageVector = buildStroke("arrow_up", 2.2f) {
+        moveTo(12f, 19f)
+        lineTo(12f, 5.5f)
+        moveTo(5.8f, 11.7f)
+        lineTo(12f, 5.5f)
+        lineTo(18.2f, 11.7f)
+    }
+
     val Settings: ImageVector = build("settings") {
         moveTo(19.4f, 13f)
         lineTo(21f, 13f)

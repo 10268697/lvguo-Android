@@ -136,7 +136,6 @@ class MainActivity : ComponentActivity() {
                                     onLogin = { startActivity(Intent(this@MainActivity, LoginActivity::class.java)) },
                                     onOpen = { openDetail(it) },
                                     onSettings = { overlay = Overlay.SETTINGS },
-                                    onHistoryAll = { overlay = Overlay.HISTORY },
                                 )
                             }
                         }

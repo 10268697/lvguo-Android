@@ -726,10 +726,13 @@ public class LoginActivity extends Activity {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
     }
 
+    /** 页面只要没被销毁就视为存活：后台（跳到红果 App 期间）也保持轮询，确认后能立即自动登录。 */
+    private boolean alive() { return !isFinishing() && !isDestroyed(); }
+
     /** 每秒刷新倒计时；到期自动换一张新码（连续自动换 10 次后停下，等用户手动刷新，避免长时间空转）。 */
     private void tick() {
         ui.removeCallbacks(ticker);
-        if (!active || codeExpiresAt == 0) return;
+        if (!alive() || codeExpiresAt == 0) return;
         long left = codeExpiresAt - System.currentTimeMillis();
         if (left <= 0) {
             codeExpiresAt = 0;
@@ -837,7 +840,7 @@ public class LoginActivity extends Activity {
                 session.start();
                 Bitmap bmp = BitmapFactory.decodeByteArray(session.image, 0, session.image.length);
                 ui.post(() -> {
-                    if (gen != generation || !active) return;
+                    if (gen != generation || !alive()) return;
                     login = session;
                     if (bmp != null) { qrImage.setImageBitmap(bmp); qrImage.setAlpha(1f); }
                     hint.setText("请用手机红果 App 扫码");
@@ -850,7 +853,7 @@ public class LoginActivity extends Activity {
                 });
             } catch (Exception e) {
                 ui.post(() -> {
-                    if (gen != generation || !active) return;
+                    if (gen != generation || !alive()) return;
                     hint.setText("二维码获取失败，请检查网络");
                     countdown.setText(e.getMessage() == null ? "" : e.getMessage());
                     refreshButton.setVisibility(View.VISIBLE);
@@ -861,7 +864,7 @@ public class LoginActivity extends Activity {
     }
 
     private void poll(final int gen) {
-        if (gen != generation || !active || pollingGen == gen) return;
+        if (gen != generation || !alive() || pollingGen == gen) return;
         pollingGen = gen;
         App.io().execute(() -> {
             QrLogin.State state;
@@ -870,7 +873,7 @@ public class LoginActivity extends Activity {
             final QrLogin.State result = state;
             ui.post(() -> {
                 if (pollingGen == gen) pollingGen = -1;
-                if (gen != generation || !active) return;
+                if (gen != generation || !alive()) return;
                 if (result == QrLogin.State.CONFIRMED) { onLoggedIn(); return; }
                 if (result == QrLogin.State.SCANNED) { hint.setText("已扫码，等待手机确认"); scannedMask.setVisibility(View.VISIBLE); }
                 else if (result == QrLogin.State.EXPIRED) { codeExpiresAt = System.currentTimeMillis(); tick(); return; }

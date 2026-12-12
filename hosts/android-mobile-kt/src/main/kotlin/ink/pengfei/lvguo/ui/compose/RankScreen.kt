@@ -35,8 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import ink.pengfei.lvguo.model.Series
 import ink.pengfei.lvguo.net.Browse
@@ -74,10 +72,6 @@ fun RankScreen(onOpen: (Series) -> Unit) {
     val pager = rememberPagerState(pageCount = { boards.size })
     val tabState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // 顶部标题栏实测高度（含状态栏），网格顶部留白按它算，避免第一行海报被胶囊标签压住
-    var headerPx by remember { mutableStateOf(0) }
-    val density = LocalDensity.current
-    val gridTop = if (headerPx > 0) with(density) { headerPx.toDp() } + 10.dp else 118.dp
 
     fun load(id: String, reset: Boolean) {
         val st = states[id] ?: return
@@ -119,78 +113,78 @@ fun RankScreen(onOpen: (Series) -> Unit) {
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         AmbientBg {
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1,
-            ) { page ->
-                val (id, label) = boards[page]
-                val st = states[id] ?: return@HorizontalPager
-                val grid = grids.getOrPut(id) { LazyGridState() }
-                val lastVisible = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                LaunchedEffect(page, lastVisible, st.items.size) {
-                    if (st.items.isNotEmpty() && lastVisible >= st.items.size - 6 && !st.loading && st.more) {
-                        load(id, false)
-                    }
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    state = grid,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = gridTop, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    itemsIndexed(st.items) { i, s -> PosterCardM(s, if (i < 30) i else null, onOpen) }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                st.loading && st.items.isNotEmpty() -> T("加载中…", 12, c.text3)
-                                st.items.isEmpty() && st.loading -> T("加载中…", 12, c.text3)
-                                st.items.isEmpty() -> T("暂无${label}数据", 12, c.text3)
-                                !st.more -> T("已经到底了", 11, c.text3)
-                                else -> Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxSize()) {
+                // 头部按正常流排在网格上方，网格占剩余高度——结构上不可能与海报重叠
+                Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    T("榜单", 21, c.text, true, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                    LazyRow(
+                        state = tabState,
+                        modifier = Modifier.fillMaxWidth().height(38.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(boards.size) { i ->
+                            val (id, label) = boards[i]
+                            val on = i == pager.currentPage
+                            Box(
+                                Modifier
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(if (on) c.primary else c.surface.copy(alpha = 0.8f))
+                                    .then(
+                                        if (on) Modifier else Modifier.border(
+                                            0.6.dp, c.separator.copy(alpha = 0.5f), RoundedCornerShape(15.dp)
+                                        )
+                                    )
+                                    .clickable {
+                                        if (!on) {
+                                            scope.launch { pager.animateScrollToPage(i) }
+                                            if (states[id]?.items?.isEmpty() != false) load(id, true)
+                                        }
+                                    }
+                                    .padding(horizontal = 13.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                T(label, 13, if (on) c.onAccent else c.text.copy(alpha = 0.88f), on)
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // 顶部渐进毛玻璃栏：高对比度标题 + 明确胶囊选中态横向 Tab
-        TopFade(112, 0.96f)
-        Column(Modifier.fillMaxWidth().statusBarsPadding().onSizeChanged { headerPx = it.height }) {
-            T("榜单", 21, c.text, true, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-            LazyRow(
-                state = tabState,
-                modifier = Modifier.fillMaxWidth().height(38.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(boards.size) { i ->
-                    val (id, label) = boards[i]
-                    val on = i == pager.currentPage
-                    Box(
-                        Modifier
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(if (on) c.primary else c.surface.copy(alpha = 0.8f))
-                            .then(
-                                if (on) Modifier else Modifier.border(
-                                    0.6.dp, c.separator.copy(alpha = 0.5f), RoundedCornerShape(15.dp)
-                                )
-                            )
-                            .clickable {
-                                if (!on) {
-                                    scope.launch { pager.animateScrollToPage(i) }
-                                    if (states[id]?.items?.isEmpty() != false) load(id, true)
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    val (id, label) = boards[page]
+                    val st = states[id] ?: return@HorizontalPager
+                    val grid = grids.getOrPut(id) { LazyGridState() }
+                    val lastVisible = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    LaunchedEffect(page, lastVisible, st.items.size) {
+                        if (st.items.isNotEmpty() && lastVisible >= st.items.size - 6 && !st.loading && st.more) {
+                            load(id, false)
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        state = grid,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        itemsIndexed(st.items) { i, s -> PosterCardM(s, if (i < 30) i else null, onOpen) }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                when {
+                                    st.loading && st.items.isNotEmpty() -> T("加载中…", 12, c.text3)
+                                    st.items.isEmpty() && st.loading -> T("加载中…", 12, c.text3)
+                                    st.items.isEmpty() -> T("暂无${label}数据", 12, c.text3)
+                                    !st.more -> T("已经到底了", 11, c.text3)
+                                    else -> Spacer(Modifier.height(12.dp))
                                 }
                             }
-                            .padding(horizontal = 13.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        T(label, 13, if (on) c.onAccent else c.text.copy(alpha = 0.88f), on)
+                        }
                     }
                 }
             }
