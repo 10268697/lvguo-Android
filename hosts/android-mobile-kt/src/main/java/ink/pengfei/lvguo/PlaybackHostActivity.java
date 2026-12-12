@@ -106,6 +106,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private android.graphics.Bitmap outgoingBitmap;
     private android.animation.ValueAnimator switchAnimator;
     private int pendingSlideDir,feedSwitchToken;
+    // 横滑拖动进度（照搬 lvguo-mobile）：拖动中只预览，松手才真正 seek
+    private static final int DRAG_NONE=0,DRAG_VERTICAL=1,DRAG_SCRUB=2;
+    private int dragAxis=DRAG_NONE;
+    private boolean scrubbing;
+    private int scrubStartPos,scrubTargetMs,scrubDurationMs;
+    private LinearLayout scrubPill;
+    private TextView scrubNow,scrubTotal;
     private final List<TextView> rangeTabs=new ArrayList<>();
     private final Runnable commitSeek=()->commitPendingSeek();
     private SurfaceView surface;
@@ -342,6 +349,18 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         episodeOverlay.setVisibility(View.GONE);
         episodeOverlay.setOnClickListener(v->closeEpisodes());
         root.addView(episodeOverlay,new FrameLayout.LayoutParams(-1,-1));
+
+        // 横滑拖动进度的居中时间胶囊（照搬 lvguo-mobile 的 scrub 浮层：目标时间绿色高亮 + 总时长）
+        scrubPill=Ui.row(this);
+        scrubPill.setGravity(Gravity.CENTER_VERTICAL);
+        scrubPill.setBackground(Ui.roundStroke(this,0xAD000000,18,0x29FFFFFF,1));
+        Ui.padding(scrubPill,16,8,16,8);
+        scrubPill.setClickable(false);scrubPill.setFocusable(false);scrubPill.setVisibility(View.GONE);
+        scrubNow=text("00:00",16,Ui.PRIMARY,true);scrubNow.setFontFeatureSettings("tnum");
+        scrubPill.addView(scrubNow);
+        scrubTotal=text(" / 00:00",14,0xC7FFFFFF,true);scrubTotal.setFontFeatureSettings("tnum");
+        scrubPill.addView(scrubTotal);
+        root.addView(scrubPill,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         buildOverlays();
         initGesture();
         if (!isEmbeddedPlaybackHost()) setContentView(root);
@@ -758,8 +777,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         retainRung=false;
         final String restartMessage=switchMessage;switchMessage=null;
         if(destroyed || isFinishing()) return;
-        if(episodes==null || episodes.isEmpty()) { showError(sequence,ink.pengfei.lvguo.media.PlaybackError.of(ink.pengfei.lvguo.media.PlaybackError.Kind.UNAVAILABLE,null)); return; }
+        if(episodes==null || episodes.isEmpty()) { pendingSlideDir=0; showError(sequence,ink.pengfei.lvguo.media.PlaybackError.of(ink.pengfei.lvguo.media.PlaybackError.Kind.UNAVAILABLE,null)); return; }
         if(target<0 || target>=episodes.size()) {
+            pendingSlideDir=0;
             toast(target<0?"已经是第一集":"已经是最后一集"); return;
         }
         final boolean visibleBefore=isEpisodeOpen()?episodeChromeBefore:chromeVisible;
@@ -773,6 +793,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(commentsDialog!=null){commentsDialog.dismiss();commentsDialog=null;}
         playbackStartedAt=android.os.SystemClock.elapsedRealtime();firstFrame=false;startupRewound=false;startupCorrection=false;startupPosition=restorePosition;progressSavedAt=0;
         beginEpisodeSwitch(); pendingFile=null; paused=false; failed=false;hideError();updateSettingsLabels();
+        // 上下换集过场：黑场自反方向滑入盖住旧画面（刷剧页滑入的是新剧封面），
+        // 首帧出来后 videoReady 会把黑场淡出露出新集画面；刷剧的过场由 beginFeedPlayback 自己起。
+        final int enterDir=pendingSlideDir;pendingSlideDir=0;
+        if(enterDir!=0 && !feedMode && incomingMask!=null && root!=null && root.getHeight()>0){
+            incomingMask.animate().cancel();
+            incomingMask.setAlpha(1f);
+            incomingMask.setVisibility(View.VISIBLE);
+            startSlideTransition(surface,enterDir);
+        }
         if(pendingStream!=null){pendingStream.close();pendingStream=null;}
         Episode episode=episodes.get(index);
         if(preloadTask!=null && !episode.vid.equals(preloadEpisodeVid)){preloadTask.cancel(true);preloadTask=null;preloadEpisodeVid=null;}
@@ -1207,7 +1236,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         int slideDir=pendingSlideDir;pendingSlideDir=0;
         if(switchCover!=null && switchCover.getVisibility()==View.VISIBLE){
             hideIncomingMask(true);
-            hideSwitchCover(false);
+            // 过场还在滑：等它滑到位再淡出封面，否则会看到封面在半路就淡掉
+            final int coverToken=feedSwitchToken;
+            Runnable drop=()->{if(!destroyed && coverToken==feedSwitchToken && switchCover!=null && switchCover.getVisibility()==View.VISIBLE)hideSwitchCover(false);};
+            if(switchAnimator!=null)ui.postDelayed(drop,280);else drop.run();
         }else{
             hideSwitchCover(true);
             hideIncomingMask(false);
@@ -2208,18 +2240,25 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             // 刷剧：上下换下一部/上一部
             if(up)feedShow(feedIndex+1,1);else feedShow(feedIndex-1,-1);
         }else{
-            if(up)nextEpisode();
-            else{
-                if(episodes==null || index<=0){toast("已经是第一集");return;}
-                restorePosition=0;restorePaused=false;playAt(index-1,false);
-            }
+            // 上下换集：同样给一套竖向滑入过场（用黑场代替「下一部封面」）
+            slideEpisodeSwitch(up?index+1:index-1,up?1:-1);
         }
+    }
+    /** 普通播放器上下换集：旧画面滑出、黑场从反方向滑入，首帧出来后淡出（与刷剧换剧同一套观感）。 */
+    private void slideEpisodeSwitch(int target,int dir){
+        if(episodes==null || target<0 || target>=episodes.size()){
+            pendingSlideDir=0;
+            toast(target<0?"已经是第一集":"已经是最后一集");
+            return;
+        }
+        pendingSlideDir=dir;
+        restorePosition=0;restorePaused=false;playAt(target,false);
     }
     private void initGesture(){
         gestureDetector=new android.view.GestureDetector(this,new android.view.GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(android.view.MotionEvent e){return true;}
             @Override public boolean onFling(android.view.MotionEvent e1,android.view.MotionEvent e2,float vx,float vy){
-                // 纵向仍用 fling（换集/换剧甩一下更跟手）；横向改为按实际位移判定，不依赖速度
+                // 纵向仍用 fling（换集/换剧甩一下更跟手）；横向交给拖动进度（实时预览）
                 if(!canSwipe() || e1==null || e2==null)return false;
                 float dx=e2.getX()-e1.getX(),dy=e2.getY()-e1.getY();
                 if(Math.abs(dy)>Math.abs(dx)*1.3f && Math.abs(dy)>dp(60)){
@@ -2237,39 +2276,107 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         return x>=loc[0]-dp(12) && x<=loc[0]+timeline.getWidth()+dp(12)
                 && y>=loc[1]-dp(18) && y<=loc[1]+timeline.getHeight()+dp(18);
     }
-    /** 横向滑动：位移 / 屏宽 = 跳转时长比例，滑一屏跳整集时长。 */
-    private void seekByScreenRatio(float dx){
-        if(!prepared || player==null)return;
-        try{
-            int duration=player.getDuration();if(duration<=0)return;
-            float screenW=Math.max(1f,getResources().getDisplayMetrics().widthPixels);
-            float ratio=Math.min(1f,Math.abs(dx)/screenW);
-            int delta=Math.max(1000,Math.round(duration*ratio));
-            seekBy(dx<0?-delta:delta);
-        }catch(IllegalStateException ignored){}
+
+    // ------------------------------------------------------------ 横滑拖动进度（照搬 lvguo-mobile）
+    // 一屏宽 = 90 秒（不足 90 秒的短剧就是一整集），跟手实时预览目标时间，松手才真正 seek；
+    // 拖动过程中进度条同步跟手、变粗高亮，屏幕中央显示「目标时间 / 总时长」胶囊。
+
+    private boolean canScrub(){
+        if(!canSwipe())return false;
+        if(!prepared || player==null)return false;
+        try{return player.getDuration()>2000;}catch(IllegalStateException ignored){return false;}
     }
+    /** 屏宽（px），按 lvguo-mobile 的 240~900dp 区间夹紧，用于把位移换算成时间。 */
+    private float scrubWidthPx(){
+        android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+        float density=dm.density<=0?1f:dm.density;
+        return Math.max(240f*density,Math.min(900f*density,dm.widthPixels));
+    }
+    private void beginScrub(){
+        try{
+            int duration=player.getDuration();
+            if(duration<=0){dragAxis=DRAG_NONE;return;}
+            scrubDurationMs=duration;
+            scrubStartPos=Math.max(0,player.getCurrentPosition());
+            scrubTargetMs=Math.max(0,Math.min(duration,scrubStartPos));
+            ui.removeCallbacks(commitSeek);
+            scrubbing=true;
+            if(!feedMode)showChrome();
+            // 拖动时把居中的播放/暂停圆钮收起来，避免和预览胶囊叠在一起
+            if(centerToggle!=null){centerToggle.animate().cancel();centerToggle.setVisibility(View.GONE);}
+            paintScrub(scrubTargetMs);
+            if(scrubPill!=null){
+                scrubPill.animate().cancel();scrubPill.setAlpha(1f);
+                scrubPill.setVisibility(View.VISIBLE);scrubPill.bringToFront();
+            }
+        }catch(IllegalStateException ignored){dragAxis=DRAG_NONE;}
+    }
+    private void updateScrub(float dx){
+        if(!scrubbing)return;
+        double spanMs=Math.min(scrubDurationMs,90000);
+        long target=Math.round(scrubStartPos+(dx/scrubWidthPx())*spanMs);
+        scrubTargetMs=(int)Math.max(0,Math.min(scrubDurationMs,target));
+        paintScrub(scrubTargetMs);
+    }
+    /** seekPreview 同时承载「待提交位置」：拖完松手直接 commitPendingSeek，其它按位置刷新的逻辑也不会覆盖进度条。 */
+    private void paintScrub(int target){
+        seekPreview=Math.max(0,Math.min(Math.max(0,scrubDurationMs-300),target));
+        if(timeline!=null){
+            timeline.setProgress((int)(target*1000L/Math.max(1,scrubDurationMs)));
+            timeline.setActive(true);
+        }
+        if(scrubNow!=null)scrubNow.setText(formatTime(target));
+        if(scrubTotal!=null)scrubTotal.setText(" / "+formatTime(scrubDurationMs));
+        setTimes(target,scrubDurationMs);   // 底部时间也跟着走，别让旧时间留在那里
+    }
+    private void endScrub(boolean commit){
+        if(!scrubbing)return;
+        scrubbing=false;
+        if(scrubPill!=null){scrubPill.animate().cancel();scrubPill.setAlpha(1f);scrubPill.setVisibility(View.GONE);}
+        if(centerToggle!=null){
+            centerToggle.animate().cancel();centerToggle.setAlpha(1f);
+            centerToggle.setVisibility(chromeVisible&&!loadingRequested?View.VISIBLE:View.GONE);
+        }
+        if(commit && seekPreview>=0){ui.removeCallbacks(commitSeek);commitPendingSeek();}
+        else{
+            seekPreview=-1;
+            if(timeline!=null){
+                timeline.setActive(false);
+                try{timeline.setProgress((int)(Math.max(0,player.getCurrentPosition())*1000L/Math.max(1,scrubDurationMs)));}
+                catch(IllegalStateException ignored){}
+            }
+        }
+    }
+
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
         // 关键：DOWN/MOVE 必须继续传给子 View（选集/倍速等按钮才可点击），
         // 只在识别到滑动后拦截 UP，避免滑动被误判成按钮点击。单击显示/隐藏由 surface 的 OnClickListener 负责。
-        int action=event.getActionMasked();
+        final int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){
-            flingHandled=false;swipeStartX=event.getX();swipeStartY=event.getY();
+            flingHandled=false;dragAxis=DRAG_NONE;scrubbing=false;
+            swipeStartX=event.getX();swipeStartY=event.getY();
         }
-        boolean onTimeline=overTimeline(event);
+        final boolean onTimeline=overTimeline(event);
+        // 先判定轴向：横 → 拖动进度（可实时预览），竖 → 交给 fling 换集/换剧
+        if(action==android.view.MotionEvent.ACTION_MOVE && dragAxis==DRAG_NONE && !onTimeline && canSwipe()){
+            float dx=event.getX()-swipeStartX,dy=event.getY()-swipeStartY;
+            if(Math.abs(dx)>dp(14) || Math.abs(dy)>dp(14)){
+                if(Math.abs(dx)>Math.abs(dy)*1.3f){ if(canScrub()){dragAxis=DRAG_SCRUB;beginScrub();} }
+                else if(Math.abs(dy)>Math.abs(dx)*1.3f) dragAxis=DRAG_VERTICAL;
+            }
+        }
+        if(dragAxis==DRAG_SCRUB){
+            if(action==android.view.MotionEvent.ACTION_MOVE){updateScrub(event.getX()-swipeStartX);return true;}
+            if(action==android.view.MotionEvent.ACTION_UP){endScrub(true);dragAxis=DRAG_NONE;return true;}
+            if(action==android.view.MotionEvent.ACTION_CANCEL){endScrub(false);dragAxis=DRAG_NONE;return true;}
+        }
         if(gestureDetector!=null && canSwipe() && !onTimeline){
             gestureDetector.onTouchEvent(event);
             if(flingHandled && (action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL)){
-                flingHandled=false;return true;
+                flingHandled=false;dragAxis=DRAG_NONE;return true;
             }
         }
-        // 横向滑动不依赖速度：慢滑也生效；按位移/屏宽比例跳转，落点避开进度条与按钮点击
-        if(action==android.view.MotionEvent.ACTION_UP && !flingHandled && !onTimeline && canSwipe()){
-            float dx=event.getX()-swipeStartX,dy=event.getY()-swipeStartY;
-            if(Math.abs(dx)>Math.abs(dy)*1.3f && Math.abs(dx)>dp(40)){
-                seekByScreenRatio(dx);
-                return true;
-            }
-        }
+        if(action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL)dragAxis=DRAG_NONE;
         if(feedMode && !feedMasked && (!isEmbeddedPlaybackHost() || embeddedActive) && action==android.view.MotionEvent.ACTION_DOWN)showFeedInfo();
         return super.dispatchTouchEvent(event);
     }
@@ -2895,6 +3002,44 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         switchAnimator=anim;
         anim.start();
     }
+
+    /**
+     * 刷剧换剧过场（照搬 lvguo-mobile 的竖向 PageView）：旧画面沿 dir 方向滑出屏幕，
+     * 新剧封面从反方向同步滑入，两者速度一致、边缘严格相接，观感就是一页翻过去。
+     * 封面不透明（黑底 + CENTER_CROP），滑到位后旧画面归位并被完全遮住，
+     * 等新视频首帧出来再淡出封面，所以无论加载快慢都一定有动画。
+     */
+    private void startFeedSwipe(final int dir){
+        if(dir==0 || root==null || root.getHeight()<=0 || switchCover==null)return;
+        if(switchAnimator!=null){switchAnimator.cancel();switchAnimator=null;}
+        final int h=root.getHeight();
+        final boolean hasOutgoing=outgoingFrame!=null && outgoingFrame.getVisibility()==View.VISIBLE;
+        final View old=(hasOutgoing && outgoingImage!=null)?(View)outgoingFrame:(View)surface;
+        if(old==null)return;
+        old.setTranslationY(0f);
+        switchCover.setTranslationY(dir>0?h:-h);
+        android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0f,1f);
+        anim.setDuration(260);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        anim.addUpdateListener(a->{
+            float f=(Float)a.getAnimatedValue();
+            old.setTranslationY((dir>0?-h:h)*f);
+            if(switchCover!=null)switchCover.setTranslationY((dir>0?h:-h)*(1f-f));
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(switchAnimator==animation)switchAnimator=null;
+                old.setTranslationY(0f);
+                if(switchCover!=null)switchCover.setTranslationY(0f);
+                if(hasOutgoing)clearOutgoingFrame();
+            }
+            @Override public void onAnimationCancel(android.animation.Animator animation){
+                if(switchAnimator==animation)switchAnimator=null;
+            }
+        });
+        switchAnimator=anim;
+        anim.start();
+    }
     private final Runnable delayedSwitchCover=()->{
         if(destroyed || !foreground || firstFrame || failed || switchCover==null)return;
         if(pendingSwitchCover!=null && !pendingSwitchCover.isEmpty())
@@ -3280,13 +3425,20 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void beginFeedPlayback(android.content.Intent intent,String cover,int dir){
         pendingSlideDir=dir;
-        showSwitchCover(cover);
-        if(dir!=0 && incomingMask!=null && (switchCover==null || switchCover.getVisibility()!=View.VISIBLE)){
-            incomingMask.animate().cancel();
-            incomingMask.setAlpha(1f);
-            incomingMask.setVisibility(View.VISIBLE);
-            startSlideTransition(surface,dir);
-        }
+        if(dir!=0 && switchCover!=null){
+            // 换剧过场：不等 400ms 兜底定时器，立刻把新剧封面铺满并作为滑入层，旧画面同步滑出。
+            ui.removeCallbacks(delayedSwitchCover);
+            pendingSwitchCover=cover;
+            if(cover!=null && !cover.isEmpty()){
+                ink.pengfei.lvguo.img.ImageLoader.preload(cover,1080);
+                ink.pengfei.lvguo.img.ImageLoader.load(cover,switchCover,1080,1080);
+            }else switchCover.setImageDrawable(null);
+            switchCover.animate().cancel();
+            switchCover.setAlpha(1f);
+            switchCover.setTranslationY(0f);
+            switchCover.setVisibility(View.VISIBLE);
+            startFeedSwipe(dir);
+        }else showSwitchCover(cover);
         feedSwitching=true;changePlaybackIntent(intent);
         feedShownKey="";refreshFeedInfo();
     }

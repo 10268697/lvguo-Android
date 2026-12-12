@@ -12,11 +12,14 @@ class QrLogin {
     private var token = ""
     @JvmField var image: ByteArray? = null
     @JvmField var expiresAt = 0L
+    /** 与本次二维码同一会话的「确认登录」授权页地址（带 token，红果 App 内打开即可确认）。 */
+    @JvmField var open = ""
 
     @Throws(Exception::class)
     fun start() {
         val data = CoreBridge.call("login.qr.start", null) ?: return
         token = data.optString("token")
+        open = data.optString("open")
         val qr = data.optString("qr")
         val comma = qr.indexOf(',')
         val b64 = if (qr.startsWith("data:") && comma > 0) qr.substring(comma + 1) else qr

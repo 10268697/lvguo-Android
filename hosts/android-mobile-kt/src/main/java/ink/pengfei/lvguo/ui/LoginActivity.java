@@ -38,7 +38,8 @@ public class LoginActivity extends Activity {
     // 手机号登录
     private View qrSide, phoneForm, stepsBox;
     private android.widget.EditText phoneInput, codeInput;
-    private View leftColumn, loginDesc, qrCard;
+    private View leftColumn, qrCard;
+    private TextView loginDesc;
     private LinearLayout loginRow;
     private TextView sendBtn, phoneStatus, tabQr, tabPhone, loginTitle, skipBtn, loginBtn;
     private boolean loginExpired;
@@ -764,31 +765,61 @@ public class LoginActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); active = false; ui.removeCallbacks(ticker); }
 
-    /** 通过红果官网链接唤起红果短剧 App；没有安装时退回浏览器网页版，二维码轮询继续在本页进行。 */
+    /** 红果短剧 App 包名（与 lvguo-mobile 的 HONGGUO_PKG 一致）。 */
+    private static final String HONGGUO_PKG = "com.phoenix.read";
+    /** 二维码还没就绪时点了「一键跳转」：码一到就自动接着跳。 */
+    private boolean pendingJump;
+
+    private boolean installed(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
+    }
+
+    /** 状态说明写进标题下方的说明行：二维码那一行是倒计时，写进去会被每秒刷新覆盖。 */
+    private void setNotice(String text) {
+        if (loginDesc == null) return;
+        loginDesc.setText(text == null ? "" : text);
+        loginDesc.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * 一键跳转红果授权（照搬 lvguo-mobile）：带本次二维码会话 token 的授权页，
+     * 优先塞进红果 App 内置 webview 直接确认登录，其次系统浏览器打开网页版。
+     * 无论走哪条路，本页的二维码轮询都保持运行，用户确认后自动进入主界面。
+     */
     private void openHongguoForLogin() {
-        if (login == null || codeExpiresAt <= System.currentTimeMillis()) newCode();
-        hint.setText("已唤起红果 App · 请在「我的 → 扫一扫」确认");
-        final String web = "https://www.hongguoduanju.com/";
-        Intent target = null;
-        try {
-            Intent fromWeb = new Intent(Intent.ACTION_VIEW, Uri.parse(web));
-            fromWeb.setPackage("com.phoenix.read");
-            fromWeb.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (getPackageManager().resolveActivity(fromWeb, 0) != null) target = fromWeb;
-        } catch (Exception ignored) { }
-        if (target == null) {
-            try {
-                target = getPackageManager().getLaunchIntentForPackage("com.phoenix.read");
-                if (target != null) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            } catch (Exception ignored) { }
+        if (login == null || codeExpiresAt == 0 || codeExpiresAt <= System.currentTimeMillis()) {
+            pendingJump = true;
+            setNotice("正在准备红果授权链接…");
+            newCode();
+            return;
         }
-        if (target != null) {
-            try { startActivity(target); return; } catch (Exception ignored) { }
+        final String open = login.open == null ? "" : login.open.trim();
+        if (open.isEmpty()) { setNotice("授权链接未就绪，请直接扫码登录"); return; }
+        pendingJump = false;
+        poll(generation);   // 保证轮询链在跑：用户从红果回来能自动登录
+        final boolean has = installed(HONGGUO_PKG);
+        if (has) {
+            final String encoded = Uri.encode(open);
+            final String[] candidates = {"dragon8662://webview?url=" + encoded, "dragonread://webview?url=" + encoded, open};
+            for (String url : candidates) {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    intent.setPackage(HONGGUO_PKG);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (getPackageManager().resolveActivity(intent, 0) != null) {
+                        startActivity(intent);
+                        setNotice("已跳转红果 App，请在其中确认登录");
+                        return;
+                    }
+                } catch (Exception ignored) { }
+            }
         }
+        // 没装 App 或 scheme 都被挡：用系统浏览器打开同一张授权页（网页版确认）
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(open)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            setNotice(has ? "已打开系统浏览器，请在页面内确认登录" : "未安装红果 App，已用浏览器打开授权页");
         } catch (Exception error) {
-            hint.setText("无法打开红果 App，请先安装后再试");
+            setNotice("无法打开授权页面，请用另一台手机扫码");
         }
     }
 
@@ -815,6 +846,7 @@ public class LoginActivity extends Activity {
                     countdownTrack.setVisibility(View.VISIBLE);
                     tick();
                     poll(gen);
+                    if (pendingJump) openHongguoForLogin();   // 用户先点了跳转：码一到立刻接着跳
                 });
             } catch (Exception e) {
                 ui.post(() -> {
