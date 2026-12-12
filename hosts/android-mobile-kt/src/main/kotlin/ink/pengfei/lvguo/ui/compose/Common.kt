@@ -109,6 +109,8 @@ fun PosterImage(
     url: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    /** 竖向裁切权重：0 = 顶部对齐(保头部)，0.5 = 居中(默认)，1 = 底部对齐。 */
+    verticalBias: Float = 0.5f,
 ) {
     val ctx = LocalContext.current
     val reqW = remember(ctx) { Ui.dp(ctx, 260f) }
@@ -116,16 +118,46 @@ fun PosterImage(
     AndroidView(
         modifier = modifier,
         factory = {
-            ImageView(it).apply {
-                scaleType = when (contentScale) {
-                    ContentScale.Fit -> ImageView.ScaleType.FIT_CENTER
-                    else -> ImageView.ScaleType.CENTER_CROP
-                }
+            BiasImageView(it).apply {
+                bias = verticalBias
+                scaleType = if (contentScale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER
+                else if (verticalBias == 0.5f) ImageView.ScaleType.CENTER_CROP
+                else ImageView.ScaleType.MATRIX
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
         },
         update = { ImageLoader.load(url, it, reqW, reqH) },
     )
+}
+
+/** 支持竖向裁切权重的 ImageView：bias<0.5 时优先保留画面上部（避免竖版海报放进扁卡后只剩身子）。 */
+private class BiasImageView(ctx: android.content.Context) : ImageView(ctx) {
+    var bias = 0.5f
+
+    override fun setImageDrawable(drawable: android.graphics.drawable.Drawable?) {
+        super.setImageDrawable(drawable)
+        applyBias()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyBias()
+    }
+
+    private fun applyBias() {
+        if (bias == 0.5f || scaleType != ImageView.ScaleType.MATRIX) return
+        val d = drawable ?: return
+        val iw = d.intrinsicWidth
+        val ih = d.intrinsicHeight
+        if (iw <= 0 || ih <= 0 || width == 0 || height == 0) return
+        val s = maxOf(width.toFloat() / iw, height.toFloat() / ih)
+        val dx = (width - iw * s) / 2f
+        val dy = -(ih * s - height) * bias
+        imageMatrix = android.graphics.Matrix().apply {
+            setScale(s, s)
+            postTranslate(dx, dy)
+        }
+    }
 }
 
 @Composable

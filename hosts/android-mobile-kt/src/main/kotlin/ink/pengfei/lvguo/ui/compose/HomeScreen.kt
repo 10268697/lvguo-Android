@@ -259,7 +259,7 @@ private fun HeroCard(s: Series, rank: Int, onOpen: () -> Unit) {
             .background(Color.Black)
             .clickable { onOpen() },
     ) {
-        PosterImage(s.cover, Modifier.fillMaxSize())
+        PosterImage(s.cover, Modifier.fillMaxSize(), verticalBias = 0.28f)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
