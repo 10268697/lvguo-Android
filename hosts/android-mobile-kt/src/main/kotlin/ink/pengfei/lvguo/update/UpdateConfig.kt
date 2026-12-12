@@ -5,8 +5,24 @@ import android.content.pm.PackageManager
 
 /** 检查更新的唯一配置点。应用 ID 取自运行时包名，版本号取自安装包自身。 */
 internal object UpdateConfig {
-    /** 手机版软件更新（APK）从本项目 GitHub Releases 的 version.json 读取。 */
-    const val VERSION_URL = "https://github.com/10268697/lvguo-Android/releases/latest/download/version.json"
+    /** GitHub 渠道：CI Release 构建的包，检查更新走 GitHub Releases 的 version.json。 */
+    const val GITHUB_VERSION_URL = "https://github.com/10268697/lvguo-Android/releases/latest/download/version.json"
+
+    /** 分发渠道渠道：与 CI 同一套 keystore 签名，检查更新走分发渠道的 version.json。 */
+    const val SITE_VERSION_URL = ""
+
+    /**
+     * 按分发渠道取检查更新的地址，互不混淆：
+     * 包内 meta-data lvguo.update.source（github / site）由构建时 -PlvguoUpdateSource 决定。
+     */
+    fun versionUrl(c: Context): String {
+        return try {
+            val ai = c.packageManager.getApplicationInfo(c.packageName, PackageManager.GET_META_DATA)
+            if (ai.metaData?.getString("lvguo.update.source") == "site") SITE_VERSION_URL else GITHUB_VERSION_URL
+        } catch (ignored: Throwable) {
+            GITHUB_VERSION_URL
+        }
+    }
 
     /** 原更新登记服务，仅作为 GitHub Releases 不可达时的兜底。 */
     @Volatile

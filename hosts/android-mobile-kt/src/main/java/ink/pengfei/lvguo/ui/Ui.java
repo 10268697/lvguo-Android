@@ -247,6 +247,8 @@ public final class Ui {
 
     /** 在建视图之前调用：按持久化模式把调色板装入上面的字段。 */
     public static void applyTheme(Context c) {
+        // 每次重建调色板都重算「按时间段」缓存，避免跨过深色窗口起点后一直停在旧状态
+        scheduledDark = null;
         currentMode = savedMode();
         isDark = resolveDark(c, currentMode);
         if (isDark) loadDark(); else loadLight();

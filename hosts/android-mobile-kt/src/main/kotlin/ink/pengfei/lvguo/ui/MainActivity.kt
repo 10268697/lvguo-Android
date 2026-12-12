@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 主题切换走 Activity.recreate()，恢复 tab / overlay 让用户停在原页面（如设置页）看到换肤效果
+        if (savedInstanceState != null) {
+            tab = savedInstanceState.getInt("tab", 0)
+            overlay = Overlay.entries.firstOrNull { it.name == savedInstanceState.getString("overlay") } ?: Overlay.NONE
+        }
         Ui.applyTheme(this)
         Ui.applyEdgeToEdge(this)
         if (ink.pengfei.lvguo.care.RestMode.enforce(this)) return
@@ -81,6 +86,12 @@ class MainActivity : ComponentActivity() {
             StartupGate.drawn()
             runIo { Browse.preloadFilters() }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+        outState.putString("overlay", overlay.name)
     }
 
     override fun onResume() {

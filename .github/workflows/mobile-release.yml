@@ -32,6 +32,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # 取全部历史与 tag：自动生成「上一个 tag 以来的更新说明」
 
       - name: 读取版本信息
         id: ver
@@ -41,12 +43,25 @@ jobs:
           [ -n "${{ inputs.version_name }}" ] && NAME="${{ inputs.version_name }}"
           [ -n "${{ inputs.version_code }}" ] && CODE="${{ inputs.version_code }}"
           NOTES="${{ inputs.notes }}"
-          [ -z "$NOTES" ] && NOTES="绿果手机版 ${NAME} 自动构建发布"
+          if [ -z "$NOTES" ]; then
+            # tag 触发：取上一个 tag 以来的 commit 列表作为更新说明
+            PREV_TAG="$(git tag --sort=-creatordate | grep -vx "${GITHUB_REF_NAME:-}" | head -1 || true)"
+            if [ -n "$PREV_TAG" ] && git rev-parse -q --verify "$PREV_TAG" >/dev/null 2>&1; then
+              NOTES="$(git log --pretty=format:'- %s' "${PREV_TAG}..${GITHUB_REF_NAME:-HEAD}" | head -40)"
+            fi
+            [ -z "$NOTES" ] && NOTES="绿果手机版 ${NAME} 自动构建发布"
+          fi
           APK="lvguo-mobile-${NAME}.apk"
+          APK_SITE="lvguo-mobile-${NAME}-site.apk"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "apk_site=$APK_SITE" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<NOTES_EOF"
+            echo "$NOTES"
+            echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
@@ -97,7 +112,7 @@ jobs:
              hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
           cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/core_version.txt 2>/dev/null || true
 
-      - name: 写入版本号并打包签名 APK
+      - name: 写入版本号并打包签名 APK（GitHub 渠道 + 分发渠道渠道）
         env:
           LVGUO_KEYSTORE: ${{ env.LVGUO_KEYSTORE }}
           LVGUO_STORE_PASSWORD: ${{ secrets.LVGUO_STORE_PASSWORD }}
@@ -108,31 +123,40 @@ jobs:
         run: |
           sed -i "s/versionCode = .*/versionCode = ${VERSION_CODE}/" hosts/android-mobile-kt/build.gradle.kts
           sed -i "s/versionName = .*/versionName = \"${VERSION_NAME}\"/" hosts/android-mobile-kt/build.gradle.kts
-          sh ./gradlew :mobile:assembleRelease --no-daemon
           mkdir -p out
+          # GitHub 渠道（默认）：应用内检查更新走 GitHub Releases
+          sh ./gradlew :mobile:assembleRelease --no-daemon
           cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
              "out/${{ steps.ver.outputs.apk }}"
+          # 分发渠道渠道：应用内检查更新走分发渠道 version.json，同一套 keystore 签名
+          sh ./gradlew :mobile:assembleRelease -PlvguoUpdateSource=site --no-daemon
+          cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
+             "out/${{ steps.ver.outputs.apk_site }}"
 
       - name: 生成更新清单 version.json
+        env:
+          NOTES: ${{ steps.ver.outputs.notes }}
         run: |
           python3 hosts/android-mobile/gen_version_json.py \
             --apk "out/${{ steps.ver.outputs.apk }}" \
             --version-name "${{ steps.ver.outputs.name }}" \
             --version-code "${{ steps.ver.outputs.code }}" \
-            --notes "${{ steps.ver.outputs.notes }}" \
+            --notes "$NOTES" \
             --url "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.ver.outputs.apk }}" \
             --out "out/version.json"
 
       - name: 发布到 GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: ${{ steps.ver.outputs.notes }}
         run: |
           TAG="${GITHUB_REF_NAME}"
           APK="out/${{ steps.ver.outputs.apk }}"
+          APK_SITE="out/${{ steps.ver.outputs.apk_site }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" out/version.json --clobber
+            gh release upload "$TAG" "$APK" "$APK_SITE" out/version.json --clobber
           else
-            gh release create "$TAG" "$APK" out/version.json \
+            gh release create "$TAG" "$APK" "$APK_SITE" out/version.json \
               --title "$TAG" \
-              --notes "${{ steps.ver.outputs.notes }}"
+              --notes "$NOTES"
           fi

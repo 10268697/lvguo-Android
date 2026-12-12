@@ -37,6 +37,9 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit) {
 
     fun refresh() { tick.value++ }
 
+    // 订阅 tick：写 tick 时本组合重组，选中态/时间段文案立即刷新（不读它写入就无效）
+    val rerender = tick.value
+
     Column(Modifier.fillMaxSize().background(appColors().bg).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             T("‹", 28, appColors().text, true, modifier = Modifier.clickable { onBack() })
@@ -52,7 +55,13 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit) {
                     Box(Modifier.weight(1f).padding(end = 6.dp).height(36.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (on) appColors().tint else appColors().surface)
-                        .clickable { Ui.saveMode(mode); Ui.applyTheme(ctx); refresh() },
+                        .clickable {
+                            // 主题切换必须整棵重建：静态调色板不是 Compose 状态，只有 recreate 才能让
+                            // Compose 区与 Java View 区同时换肤（旧 Java 壳同款机制）。
+                            val wasDark = Ui.isDark
+                            Ui.saveMode(mode); Ui.applyTheme(ctx); refresh()
+                            if (Ui.isDark != wasDark) (ctx as? Activity)?.recreate()
+                        },
                         contentAlignment = Alignment.Center) {
                         T(label, 12, if (on) appColors().accent else appColors().text2, on)
                     }

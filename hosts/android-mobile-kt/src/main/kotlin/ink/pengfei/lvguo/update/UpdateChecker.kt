@@ -40,7 +40,7 @@ internal object UpdateChecker {
     /** 从分发渠道 version.json 检查；清单由发布流程生成，字段与原更新服务一致。 */
     private fun checkSite(c: Context, cur: Int): Result {
         try {
-            val h = URL(UpdateConfig.VERSION_URL).openConnection() as HttpURLConnection
+            val h = URL(UpdateConfig.versionUrl(c)).openConnection() as HttpURLConnection
             try {
                 h.connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
                 h.readTimeout = UpdateConfig.READ_TIMEOUT_MS
