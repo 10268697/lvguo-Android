@@ -28,6 +28,27 @@ android {
         compose = true
     }
 
+    // CI 通过 Secrets 注入密钥；本地未配置时用 debug 签名，保证 assembleDebug 可用。
+    signingConfigs {
+        create("release") {
+            val ks = System.getenv("LVGUO_KEYSTORE")
+            if (ks != null && ks.isNotEmpty()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("LVGUO_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("LVGUO_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("LVGUO_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            val hasReleaseKey = !System.getenv("LVGUO_KEYSTORE").isNullOrEmpty()
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+        }
+    }
+
     packagingOptions {
         // 只保留 Core 的 arm64/armeabi-v7a；miuix 自带的 x86_64 graphics.path.so
         // 会让安装器把主 ABI 选成 x86_64，导致 ARM 版 liblvguo_core.so 不被解压。
@@ -53,6 +74,11 @@ android {
     }
 }
 
+configurations.all {
+    // guava-android 已内建 ListenableFuture，排除其他库传递进来的空壳实现避免重复类。
+    exclude(group = "com.google.guava", module = "listenablefuture")
+}
+
 dependencies {
     implementation(libs.activity.compose)
     implementation(libs.compose.runtime)
@@ -69,6 +95,15 @@ dependencies {
     implementation(libs.miuix.nav)
 
     implementation(files("../android-mobile/libs/zxing-core-3.5.3.jar"))
+    // Media3 1.5.1 的 ExoPlayer 用到了 Guava；这些 jar 无 AndroidX 包，和现代依赖不冲突。
+    implementation(
+        fileTree(
+            mapOf(
+                "dir" to "../android-mobile/third_party/hgtv_media3_dependencies",
+                "include" to listOf("guava-*.jar", "failureaccess-*.jar"),
+            ),
+        ),
+    )
     // 只复用锁定的 Media3 1.5.1 AAR 与其非 AndroidX 传递依赖。
     // 旧构建脚本里连带下载的 kotlin-stdlib 1.8 / lifecycle 2.3.1 / androidx.core 1.8
     // 会与 Kotlin 2.5 + activity-compose 1.13 冲突，改由 Gradle 解析新版。

@@ -53,6 +53,8 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
@@ -67,7 +69,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          yes | "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+          yes | "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;26.3.11579264"
 
       - name: 交叉编译核心 liblvguo_core.so（32/64 位）
         run: |
@@ -92,18 +94,31 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "LVGUO_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
-      - name: 打包并签名 APK
+      - name: 同步 Core 基线 .so 到 Gradle 模块
+        run: |
+          mkdir -p hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a \
+                   hosts/android-mobile-kt/src/main/jniLibs/armeabi-v7a
+          cp target/aarch64-linux-android/release/liblvguo_core.so \
+             hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/liblvguo_core.so \
+             hosts/android-mobile-kt/src/main/jniLibs/armeabi-v7a/
+          cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/core_version.txt 2>/dev/null || true
+
+      - name: 写入版本号并打包签名 APK
         env:
+          LVGUO_KEYSTORE: ${{ env.LVGUO_KEYSTORE }}
           LVGUO_STORE_PASSWORD: ${{ secrets.LVGUO_STORE_PASSWORD }}
           LVGUO_KEY_PASSWORD: ${{ secrets.LVGUO_KEY_PASSWORD }}
           LVGUO_KEY_ALIAS: ${{ secrets.LVGUO_KEY_ALIAS }}
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
         run: |
+          sed -i "s/versionCode = .*/versionCode = ${VERSION_CODE}/" hosts/android-mobile-kt/build.gradle.kts
+          sed -i "s/versionName = .*/versionName = \"${VERSION_NAME}\"/" hosts/android-mobile-kt/build.gradle.kts
+          ./gradlew :mobile:assembleRelease --no-daemon
           mkdir -p out
-          python3 hosts/android-mobile/build_apk.py \
-            --abi all \
-            --version-name "${{ steps.ver.outputs.name }}" \
-            --version-code "${{ steps.ver.outputs.code }}" \
-            --out "out/${{ steps.ver.outputs.apk }}"
+          cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
+             "out/${{ steps.ver.outputs.apk }}"
 
       - name: 生成更新清单 version.json
         run: |
