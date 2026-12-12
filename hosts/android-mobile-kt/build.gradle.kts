@@ -13,8 +13,8 @@ android {
         applicationId = "ink.pengfei.lvguo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3306
-        versionName = "3.3.6"
+        versionCode = 3307
+        versionName = "3.3.7"
 
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["updateChannel"] = "stable"
@@ -43,17 +43,22 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val hasReleaseKey = !System.getenv("LVGUO_KEYSTORE").isNullOrEmpty()
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 
     packagingOptions {
-        // 只保留 Core 的 arm64/armeabi-v7a；miuix 自带的 x86_64 graphics.path.so
+        // 只保留 Core 的 arm64；miuix 自带的 x86_64 graphics.path.so
         // 会让安装器把主 ABI 选成 x86_64，导致 ARM 版 liblvguo_core.so 不被解压。
+        // armeabi-v7a 不再打包（minSdk 33 的手机设备基本全为 arm64，减重约 1.8MB）。
         exclude("lib/x86/**")
         exclude("lib/x86_64/**")
+        exclude("lib/armeabi/**")
+        exclude("lib/armeabi-v7a/**")
         jniLibs {
             // 与旧构建脚本一致：解压 .so 到私有目录，兼容雷电 x86_64 的 ARM 转译加载。
             useLegacyPackaging = true
