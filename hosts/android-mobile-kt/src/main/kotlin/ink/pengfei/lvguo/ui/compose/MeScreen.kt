@@ -44,11 +44,16 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ink.pengfei.lvguo.model.Series
 import ink.pengfei.lvguo.net.Account
 import ink.pengfei.lvguo.net.Session
 import ink.pengfei.lvguo.store.Store
 import ink.pengfei.lvguo.ui.AppIcons
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import kotlinx.coroutines.launch
 
 /** 时段问候语（对应 lvguo-mobile 的 _greeting）。 */
@@ -158,7 +163,7 @@ fun MeScreen(
                     ) {
                         T(greeting(), 22, c.text, true)
                         Spacer(Modifier.weight(1f))
-                        GlassCircleButton(AppIcons.Settings) { onSettings() }
+                        GlassCircleButton(MiuixIcons.Symbol.Settings) { onSettings() }
                     }
                     Spacer(Modifier.height(14.dp))
                     // 无卡片横向个人区：头像 + 昵称/ID + 右侧随 Tab 切换的数据
@@ -352,7 +357,30 @@ private fun GlassCircleButton(icon: ImageVector, onClick: () -> Unit) {
             .border(0.6.dp, c.separator.copy(alpha = 0.6f), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
-    ) { VectorIcon(icon, c.text, Modifier.size(17.dp)) }
+    ) { VectorIcon(icon, c.text, Modifier.size(20.dp)) }
+}
+
+/** 玻璃圆钮的 miuix Symbol 图标版（可变字体符号，视觉上比自绘矢量更大更圆润）。 */
+@Composable
+private fun GlassCircleButton(icon: VariableSymbol, onClick: () -> Unit) {
+    val c = appColors()
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(c.surface.copy(alpha = 0.72f))
+            .border(0.6.dp, c.separator.copy(alpha = 0.6f), CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Symbol(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            weight = 1f,
+            tint = c.text,
+        )
+    }
 }
 
 /** 退出/删除二次确认框（对应 showGlassDialog 的简版）。 */

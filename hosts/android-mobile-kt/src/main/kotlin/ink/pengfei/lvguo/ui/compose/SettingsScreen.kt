@@ -93,9 +93,10 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit) {
             SwitchRow("显示弹幕", App.prefs().getBoolean("dm_on", true)) { on ->
                 App.prefs().edit().putBoolean("dm_on", on).apply(); refresh()
             }
-            val areas = listOf("顶部四分之一", "中间半屏", "底部四分之一", "全屏")
-            val area = App.prefs().getInt("dm_area", 1).coerceIn(0, areas.lastIndex)
-            ChoiceRow("显示区域", areas[area], areas) { i ->
+            // 与播放器共用 DanmakuView 的档位与索引（旧语义 0-3 已废弃），保证两边互通
+            val areas = ink.pengfei.lvguo.ui.widget.DanmakuView.AREA_LABELS
+            val area = ink.pengfei.lvguo.ui.widget.DanmakuView.areaIndex()
+            ChoiceRow("显示区域", areas[area], areas.toList()) { i ->
                 App.prefs().edit().putInt("dm_area", i).apply(); refresh()
             }
         }

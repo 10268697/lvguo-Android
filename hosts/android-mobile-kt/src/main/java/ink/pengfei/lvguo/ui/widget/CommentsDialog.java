@@ -35,7 +35,20 @@ public final class CommentsDialog {
         return frame;
     }
     private void open(){
-        dialog=new Dialog(activity);LinearLayout panel=Ui.column(activity);Ui.padding(panel,24,22,24,18);panel.setBackgroundColor(Ui.SURFACE);
+        dialog=new Dialog(activity);
+        // 底部抽屉形态：全宽、上圆角、带拖拽指示条，从屏幕底部滑入（红果式）
+        LinearLayout panel=Ui.column(activity);Ui.padding(panel,10,20,24,18);
+        float radius=Ui.dp(activity,18);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Ui.SURFACE);bg.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
+        panel.setBackground(bg);
+        View handle=new View(activity);
+        android.graphics.drawable.GradientDrawable pill=new android.graphics.drawable.GradientDrawable();
+        pill.setColor(Ui.SEPARATOR);pill.setCornerRadius(Ui.dp(activity,2));
+        handle.setBackground(pill);
+        LinearLayout handleRow=Ui.row(activity);handleRow.setGravity(Gravity.CENTER);Ui.padding(handleRow,0,0,0,10);
+        handleRow.addView(handle,Ui.lp(Ui.dp(activity,36),Ui.dp(activity,4)));
+        panel.addView(handleRow,Ui.lp(-1,-2));
         LinearLayout head=Ui.row(activity);head.addView(Ui.text(activity,heading,21,Ui.TEXT,true),Ui.lp(0,-2,1));
         TextView close=Ui.action(activity,"关闭",IconView.CLOSE,false);close.setTag("comments_close");close.setOnClickListener(v->dialog.dismiss());head.addView(close,Ui.lp(-2,Ui.dp(activity,44)));panel.addView(head);
         status=Ui.text(activity,"正在加载…",12,Ui.TEXT_3,false);Ui.padding(status,0,10,0,12);panel.addView(status);
@@ -53,7 +66,16 @@ public final class CommentsDialog {
         });
         more=Ui.action(activity,"继续加载",-1,false);more.setOnClickListener(v->load());panel.addView(more,Ui.lp(-1,Ui.dp(activity,44)));
         dialog.setOnDismissListener(d->{if(onDismiss!=null)onDismiss.run();});
-        dialog.setContentView(panel);ink.pengfei.lvguo.ui.Ui.popIn(panel);dialog.show();Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setGravity(Gravity.RIGHT);window.setLayout(Math.min(Ui.dp(activity,560),(int)(activity.getResources().getDisplayMetrics().widthPixels*.54f)),-1);}
+        dialog.setContentView(panel);dialog.show();Window window=dialog.getWindow();
+        if(window!=null){
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(-1,(int)(activity.getResources().getDisplayMetrics().heightPixels*0.72f));
+        }
+        // 入场动画：先停在屏外（防首帧闪现），布局完成后从底部滑上来
+        panel.setTranslationY(1<<14);
+        panel.post(()->{panel.setTranslationY(panel.getHeight());panel.animate().translationY(0f).setDuration(240)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)).start();});
         close.requestFocus();load();
     }
     private void load(){if(busy||!hasMore)return;busy=true;more.setText("正在加载…");

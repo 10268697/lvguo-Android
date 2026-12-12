@@ -88,7 +88,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private long lastEpisodeTapAt;
     private GridView episodeGrid;
     private int lastControlId,episodePage;
-    private TextView favoriteButton,commentButton,danmakuButton;
+    private TextView favoriteButton,commentButton,danmakuButton,moreButton;
     private ink.pengfei.lvguo.ui.widget.DanmakuView danmaku;
     /** 本集弹幕源（本集评论），按集时长均匀铺开。 */
     private static final class Bullet{
@@ -279,10 +279,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         qualityButton=addControl(tools,"720P",IconView.QUALITY,false,this::openQuality);
         danmakuButton=addControl(tools,ink.pengfei.lvguo.ui.widget.DanmakuView.enabled()?"弹幕":"弹幕关",IconView.DANMAKU,false,this::openDanmaku);
         favoriteButton=addControl(tools,"追剧",IconView.STAR,false,this::toggleFavorite);
-        if(!feedMode) commentButton=addControl(tools,"更多",IconView.MORE,false,this::openPlaybackSettings);
+        if(!feedMode){
+            // 评论与「更多」并排放在底部工具行；评论直达本集评论（底部抽屉展开）
+            commentButton=addControl(tools,"评论",IconView.COMMENT,false,()->showComments(true));
+            moreButton=addControl(tools,"更多",IconView.MORE,false,this::openPlaybackSettings);
+        }
         TextView[] toolButtons=feedMode
                 ? new TextView[]{episodeButton,speedButton,qualityButton,danmakuButton,favoriteButton}
-                : new TextView[]{episodeButton,speedButton,qualityButton,danmakuButton,favoriteButton,commentButton};
+                : new TextView[]{episodeButton,speedButton,qualityButton,danmakuButton,favoriteButton,commentButton,moreButton};
         for(TextView button:toolButtons){
             LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)button.getLayoutParams();
             lp.width=0;lp.weight=1;lp.leftMargin=dp(2);lp.rightMargin=dp(2);
@@ -291,6 +295,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             verticalTools.add(button);
             iconAbove(button,button==speedButton?IconView.SPEED:button==qualityButton?IconView.QUALITY
                     :button==danmakuButton?IconView.DANMAKU:button==favoriteButton?IconView.STAR
+                    :button==commentButton?IconView.COMMENT
                     :button==episodeButton?IconView.EPISODES:IconView.MORE);
         }
         LinearLayout.LayoutParams toolsLp=Ui.lp(-1,dp(56));toolsLp.topMargin=dp(2);deck.addView(tools,toolsLp);
@@ -1574,7 +1579,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void updateSettingsLabels(){
         String quality=prepared && activeGear!=null?activeGear.shortSide()+"P":prefer==null?"720P":prefer.toUpperCase(Locale.US);
         ink.pengfei.lvguo.remote.PlaybackControl.settings(playbackSpeed,quality);
-        if(speedButton!=null)speedButton.setText("倍速"+String.format(Locale.US,"%.2f",playbackSpeed).replaceAll("0$","")+"×");
+        // 底栏 7 个按钮等宽，去掉了「倍速」前缀只留数值（「倍速1.4×」会截成「倍速1…」）
+        String speedValue=String.format(Locale.US,"%.2f",playbackSpeed);
+        speedValue=speedValue.indexOf('.')<0?speedValue:speedValue.replaceAll("0+$","").replaceAll("\\.$","");
+        if(speedButton!=null)speedButton.setText(speedValue+"×");
         if(qualityButton!=null)qualityButton.setText(quality);
     }
     private void applyPlaybackSpeed(boolean feedback){
