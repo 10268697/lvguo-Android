@@ -28,6 +28,17 @@ android {
         compose = true
     }
 
+    packagingOptions {
+        // 只保留 Core 的 arm64/armeabi-v7a；miuix 自带的 x86_64 graphics.path.so
+        // 会让安装器把主 ABI 选成 x86_64，导致 ARM 版 liblvguo_core.so 不被解压。
+        exclude("lib/x86/**")
+        exclude("lib/x86_64/**")
+        jniLibs {
+            // 与旧构建脚本一致：解压 .so 到私有目录，兼容雷电 x86_64 的 ARM 转译加载。
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
