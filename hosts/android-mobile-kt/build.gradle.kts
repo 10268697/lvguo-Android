@@ -11,8 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "ink.pengfei.lvguo"
-        minSdk = 24
-        targetSdk = 35
+        minSdk = 33
+        targetSdk = 37
         versionCode = 3280
         versionName = "3.2.8"
 
