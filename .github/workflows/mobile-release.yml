@@ -108,7 +108,7 @@ jobs:
         run: |
           sed -i "s/versionCode = .*/versionCode = ${VERSION_CODE}/" hosts/android-mobile-kt/build.gradle.kts
           sed -i "s/versionName = .*/versionName = \"${VERSION_NAME}\"/" hosts/android-mobile-kt/build.gradle.kts
-          ./gradlew :mobile:assembleRelease --no-daemon
+          sh ./gradlew :mobile:assembleRelease --no-daemon
           mkdir -p out
           cp hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk \
              "out/${{ steps.ver.outputs.apk }}"
