@@ -21,7 +21,7 @@
 
 ## 简介
 
-这是一个**全新 Kotlin 构建**的短剧安卓客户端：UI 层用 Kotlin + Jetpack Compose 从零重写（玻璃底栏与液态玻璃组件基于 [miuix](https://github.com/compose-miuix-ui/miuix) 0.9.5-rc06），播放器沿用 Android View 体系接入 Media3/ExoPlayer，核心引擎复用 Rust 编写的 `lvguo-core`（单一 `liblvguo_core.so`，JNI 稳定 ABI v1）。与早期 fork 的 Java TV 版宿主**没有代码继承关系**，仅共享核心引擎。
+这是一个**全新 Kotlin 构建**的短剧安卓客户端：UI 层用 Kotlin + Jetpack Compose 重写（玻璃底栏与液态玻璃组件基于 [miuix](https://github.com/compose-miuix-ui/miuix) 0.9.5-rc06），播放器沿用 Android View 体系接入 Media3/ExoPlayer，核心引擎复用 Rust 编写的 `lvguo-core`（单一 `liblvguo_core.so`，JNI 稳定 ABI v1）。
 
 - UI：Kotlin / Jetpack Compose / miuix 0.9.5-rc06（液态玻璃底栏、玻璃圆钮）
 - 播放器：Media3 / ExoPlayer（View 体系，嵌在 Compose 主壳中）
