@@ -63,7 +63,7 @@ object FavoriteActions {
     }
 
     @JvmStatic
-    fun toggle(activity: Activity, id: String, title: String, cover: String, vid: String, changed: Runnable) {
+    fun toggle(activity: Activity, id: String, title: String?, cover: String?, vid: String?, changed: Runnable) {
         if (Store.isFavorite(id)) {
             Store.remove("fav", id)
             changed.run()
@@ -75,7 +75,7 @@ object FavoriteActions {
     }
 
     @JvmStatic
-    fun onCompleted(activity: Activity, id: String, total: Int, next: Runnable) {
+    fun onCompleted(activity: Activity, id: String?, total: Int, next: Runnable) {
         val followed = Store.isFavorite(id)
         Store.markCompleted(id, total)
         if (!followed) {
