@@ -68,29 +68,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: android-ndk
-
-      - name: 安装 Android SDK 与 NDK 26.3
+      - name: 安装 Android SDK（platforms / build-tools；不再需要 NDK 与 Rust）
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          yes | "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;26.3.11579264"
-
-      - name: 交叉编译核心 liblvguo_core.so（arm64；v7a 已随 3.3.7 移除）
-        run: |
-          NDK="$ANDROID_SDK_ROOT/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android23-clang"
-          export CC_aarch64_linux_android="$NDK/aarch64-linux-android23-clang"
-          export AR_aarch64_linux_android="$NDK/llvm-ar"
-          cargo build -p lvguo-core --release --target aarch64-linux-android
+          yes | "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: 恢复签名密钥
         env:
@@ -103,12 +87,19 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "LVGUO_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
-      - name: 同步 Core 基线 .so 到 Gradle 模块
+      - name: 下载上游官方 Core .so（core-v1.3.0，SHA256 固定校验）
+        env:
+          CORE_VERSION: '1.3.0'
+          CORE_SHA256: '6aed5ad3c4a16201f4b892401233ee491b57c6050c3708bba6cdf39fa7b00965'
         run: |
+          set -euo pipefail
+          URL="https://github.com/Amor5207/lvguo-core/releases/download/core-v${CORE_VERSION}/lvguo-core-android-arm64-v8a.so"
+          curl -fsSL --retry 3 "$URL" -o "$RUNNER_TEMP/liblvguo_core.so"
+          echo "$CORE_SHA256  $RUNNER_TEMP/liblvguo_core.so" | sha256sum -c -
           mkdir -p hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a
-          cp target/aarch64-linux-android/release/liblvguo_core.so \
-             hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
-          cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/core_version.txt 2>/dev/null || true
+          cp "$RUNNER_TEMP/liblvguo_core.so" hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
+          printf '%s' "$CORE_VERSION" > hosts/android-mobile-kt/src/main/assets/core_version.txt
+          echo "Core $CORE_VERSION 已就位，SHA256=$CORE_SHA256"
 
       - name: 写入版本号并打包签名 APK
         env:

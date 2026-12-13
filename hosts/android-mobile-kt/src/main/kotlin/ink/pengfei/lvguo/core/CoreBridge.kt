@@ -66,9 +66,13 @@ object CoreBridge {
             cfg.put("dataDir", ctx.filesDir.absolutePath)
             cfg.put("hostKind", "android-mobile")
             cfg.put("lowMemory", true)
-            // Core 随 APK 内置，禁止上游热更覆盖自编译基线。
-            cfg.put("updateMode", "disabled")
+            // 恢复上游官方热更通道（default = update.pengfei.ink）；core_hot 版本较新才覆盖内置基线。
+            cfg.put("updateMode", "default")
             cfg.put("customUpdateUrl", "")
+            // 手机端首屏秒返：分类列表只串行翻页一轮，其余由宿主续拉补齐。
+            val options = JSONObject()
+            options.put("categoryMaxRounds", 1)
+            cfg.put("options", options)
         } catch (_: Exception) {
         }
 

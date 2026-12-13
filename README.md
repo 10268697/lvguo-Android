@@ -8,7 +8,7 @@
 播放引擎 **`lvguo-core`（Rust，ABI v1）** · UI **Jetpack Compose + miuix 液态玻璃**
 
 [![Latest Release](https://img.shields.io/github/v/release/10268697/lvguo-Android?style=flat-square)](https://github.com/10268697/lvguo-Android/releases/latest)
-[![Core ABI](https://img.shields.io/badge/core-1.2.4%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
+[![Core ABI](https://img.shields.io/badge/core-1.3.0%20(ABI%20v1)-16a34a?style=flat-square)](#仓库结构)
 [![Android](https://img.shields.io/badge/Android-13%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#下载与安装)
 [![Arch](https://img.shields.io/badge/arch-arm64--v8a-0d9488?style=flat-square)](#下载与安装)
 [![APK Size](https://img.shields.io/badge/APK-~6%20MB-blue?style=flat-square)](#下载与安装)
@@ -53,7 +53,8 @@
 - **登录**：红果短剧扫码登录，或「一键跳转红果」直达授权页确认，后台自动完成登录。
 - **主题**：跟随系统 / 浅色 / 深色 / 按时间段自动切换。
 - **系统栏**：普通页面 edge-to-edge 沉浸，播放 / 刷剧页不透明黑底。
-- **软件更新**：应用内检查更新走 GitHub Releases 的 `version.json`；Core 随 APK 一同编译发布。
+- **软件更新**：应用内检查更新走 GitHub Releases 的 `version.json`；Core 内置官方 1.3.0 基线并开启官方热更通道（`update.pengfei.ink`），仅当 `core_hot` 版本更高时覆盖基线，连续启动失败自动回退。
+- **首屏优化**：分类列表经 `categoryMaxRounds=1` 只串行翻页一轮即返回，配合本地持久缓存与启动预热实现首屏秒返。
 
 ---
 
@@ -91,22 +92,19 @@ hosts/android-mobile/    版本真相源 version.properties 与 version.json 生
 
 ## 构建项目
 
-需要 JDK 21、Android SDK（build-tools 37.0.0、platforms;android-37.2）、Android NDK 26.3，以及 Rust 1.75+（含 `aarch64-linux-android` target）。
+需要 JDK 21、Android SDK（build-tools 37.0.0、platforms;android-37.2）。**Core 不再本地编译**——直接下载上游官方预编译 `.so`（仓库已内置 1.3.0，仅升级时需要重新拉取）。
 
 ```bash
-# 1. 交叉编译核心（arm64）
-export NDK="$ANDROID_SDK_ROOT/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android23-clang"
-export CC_aarch64_linux_android="$NDK/aarch64-linux-android23-clang"
-export AR_aarch64_linux_android="$NDK/llvm-ar"
-cargo build -p lvguo-core --release --target aarch64-linux-android
-
-# 2. 复制核心库与版本资产到 Gradle 模块
+# 1.（仅 Core 升级时）从上游 release 下载官方 .so 并校验
+CORE_VERSION=1.3.0
+CORE_SHA256=6aed5ad3c4a16201f4b892401233ee491b57c6050c3708bba6cdf39fa7b00965
+curl -fsSL "https://github.com/Amor5207/lvguo-core/releases/download/core-v${CORE_VERSION}/lvguo-core-android-arm64-v8a.so" -o liblvguo_core.so
+echo "$CORE_SHA256  liblvguo_core.so" | sha256sum -c -
 mkdir -p hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a
-cp target/aarch64-linux-android/release/liblvguo_core.so hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
-cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/ 2>/dev/null || true
+cp liblvguo_core.so hosts/android-mobile-kt/src/main/jniLibs/arm64-v8a/
+printf '%s' "$CORE_VERSION" > hosts/android-mobile-kt/src/main/assets/core_version.txt
 
-# 3. Gradle 打包（release 默认开启 R8 混淆 + 资源收缩）
+# 2. Gradle 打包（release 默认开启 R8 混淆 + 资源收缩）
 ./gradlew :mobile:assembleRelease
 # 产物：hosts/android-mobile-kt/build/outputs/apk/release/mobile-release.apk
 ```
@@ -117,9 +115,9 @@ cp core/assets/core_version.txt hosts/android-mobile-kt/src/main/assets/ 2>/dev/
 
 ## 自动发布
 
-推送 tag `v<VERSION_NAME>`（例如 `v3.3.8`）触发 [`.github/workflows/mobile-release.yml`](.github/workflows/mobile-release.yml)：
+推送 tag `v<VERSION_NAME>`（例如 `v3.3.9`）触发 [`.github/workflows/mobile-release.yml`](.github/workflows/mobile-release.yml)：
 
-1. 交叉编译 Rust 核心（arm64）
+1. 从上游 release 下载官方 Core `.so`（SHA256 固定校验），不再本地编译
 2. Gradle 构建 APK（真实 keystore 签名 + R8 混淆）
 3. Release 说明自动取自上一个 tag 以来的 commit 列表
 4. 发布到 GitHub Releases：`lvguo-mobile-<ver>.apk`、`version.json`

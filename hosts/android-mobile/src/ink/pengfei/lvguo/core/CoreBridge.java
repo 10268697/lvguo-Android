@@ -59,10 +59,13 @@ public final class CoreBridge {
             cfg.put("dataDir", ctx.getFilesDir().getAbsolutePath());
             cfg.put("hostKind", "android-mobile");
             cfg.put("lowMemory", true);
-            // 手机版 Core 随 APK 一起编译发布，禁止上游热更覆盖自编译基线。
-            // 强制注入 disabled，覆盖 core_channel.json 里可能残留的历史渠道设置。
-            cfg.put("updateMode", "disabled");
+            // 恢复上游官方热更通道（default = update.pengfei.ink）；core_hot 版本较新才覆盖内置基线。
+            cfg.put("updateMode", "default");
             cfg.put("customUpdateUrl", "");
+            // 手机端首屏秒返：分类列表只串行翻页一轮，其余由宿主续拉补齐。
+            JSONObject options = new JSONObject();
+            options.put("categoryMaxRounds", 1);
+            cfg.put("options", options);
         } catch (Exception ignored) {}
 
         String raw = nativeInit(cfg.toString());
