@@ -282,7 +282,7 @@ open class SettingsPage : Page() {
         look.items.add(Item("card_lines", "剧名行数", { cardLines[Ui.cardTitleLines - 1] }) { row ->
             TvDialog.choose(host!!, "剧名行数", "卡片标题最多显示几行", cardLines, Ui.cardTitleLines - 1, row) { i ->
                 App.prefs().edit().putInt("card_title_lines", i + 1).apply()
-                Ui.loadCardTitleLines(host)
+                Ui.loadCardTitleLines(host!!)
                 host!!.invalidateCardPages()   // 其他页下次进入时按新行数重建；设置页只刷新这一行
                 refreshRows()
             }
