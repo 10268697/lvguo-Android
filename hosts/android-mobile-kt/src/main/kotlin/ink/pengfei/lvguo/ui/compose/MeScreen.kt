@@ -51,7 +51,7 @@ import ink.pengfei.lvguo.net.Session
 import ink.pengfei.lvguo.store.Store
 import ink.pengfei.lvguo.ui.AppIcons
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import kotlinx.coroutines.launch
@@ -163,7 +163,7 @@ fun MeScreen(
                     ) {
                         T(greeting(), 22, c.text, true)
                         Spacer(Modifier.weight(1f))
-                        GlassCircleButton(MiuixIcons.Symbol.Settings) { onSettings() }
+                        GlassCircleButton(MiuixIcons.Symbol.AppSettings) { onSettings() }
                     }
                     Spacer(Modifier.height(14.dp))
                     // 无卡片横向个人区：头像 + 昵称/ID + 右侧随 Tab 切换的数据
