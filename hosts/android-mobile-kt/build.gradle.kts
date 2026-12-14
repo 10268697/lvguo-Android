@@ -13,8 +13,8 @@ android {
         applicationId = "ink.pengfei.lvguo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3309
-        versionName = "3.3.9"
+        versionCode = 3400
+        versionName = "3.4.0"
 
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["updateChannel"] = "stable"
