@@ -206,15 +206,21 @@ object Browse {
 
     @JvmStatic
     @Throws(Exception::class)
-    fun comments(id: String?, offset: Int): JSONObject? = comments(id, null, offset)
+    fun comments(id: String?, cursor: String?): JSONObject? = comments(id, null, cursor)
 
+    /**
+     * 评论区列表。
+     *
+     * 注意 Core 的 `comments` 只认字符串游标 `cursor`（不是 offset）。首页传空串，
+     * 后续翻页必须把上一页返回的 `cursor` 原样带回去，否则永远是第一页。
+     */
     @JvmStatic
     @Throws(Exception::class)
-    fun comments(id: String?, episodeId: String?, offset: Int): JSONObject? {
+    fun comments(id: String?, episodeId: String?, cursor: String?): JSONObject? {
         val p = JSONObject()
             .put("id", id ?: "")
             .put("vid", episodeId ?: "")
-            .put("offset", Math.max(0, offset))
+            .put("cursor", cursor ?: "")
         val res = CoreBridge.call("comments", p)
         val src = res?.optJSONArray("items")
         val mapped = JSONArray()
@@ -223,11 +229,15 @@ object Browse {
                 val it = src.optJSONObject(i) ?: continue
                 val row = JSONObject()
                 var cid = it.optString("id")
-                if (cid.isEmpty()) cid = "${id}_${offset}_$i"
+                if (cid.isEmpty()) cid = "${id}_$i"
                 row.put("comment_id", cid)
                 row.put("text", it.optString("text"))
-                row.put("score", it.optString("score"))
                 row.put("digg_count", it.optLong("likes"))
+                row.put("liked", it.optBoolean("liked", false))
+                row.put("reply_count", it.optLong("replyCount"))
+                row.put("is_mine", it.optBoolean("isMine", false))
+                row.put("created", it.optLong("created"))
+                row.put("images", it.optJSONArray("images") ?: JSONArray())
                 row.put(
                     "user_info",
                     JSONObject()
@@ -239,11 +249,33 @@ object Browse {
         }
         val out = JSONObject()
         out.put("comment", mapped)
-        out.put("comment_cnt", res?.optLong("comment_cnt", res.optLong("total", mapped.length().toLong())) ?: mapped.length())
-        val next = res?.optInt("next_offset", offset + mapped.length()) ?: (offset + mapped.length())
-        out.put("next_offset", next)
+        out.put("comment_cnt", res?.optLong("total") ?: mapped.length().toLong())
+        out.put("next_cursor", res?.optString("cursor").orEmpty())
         out.put("has_more", res?.optBoolean("has_more", false) ?: false)
         return out
+    }
+
+    /** 发表一条（顶层）评论。 */
+    @JvmStatic
+    @Throws(Exception::class)
+    fun sendComment(id: String?, episodeId: String?, text: String?): JSONObject? {
+        val p = JSONObject()
+            .put("id", id ?: "")
+            .put("vid", episodeId ?: "")
+            .put("text", text ?: "")
+        return CoreBridge.call("comments.send", p)
+    }
+
+    /** 回复某条评论。 */
+    @JvmStatic
+    @Throws(Exception::class)
+    fun replyComment(id: String?, episodeId: String?, commentId: String?, text: String?): JSONObject? {
+        val p = JSONObject()
+            .put("seriesId", id ?: "")
+            .put("vid", episodeId ?: "")
+            .put("commentId", commentId ?: "")
+            .put("text", text ?: "")
+        return CoreBridge.call("comments.reply", p)
     }
 
     @JvmStatic

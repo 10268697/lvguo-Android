@@ -62,6 +62,7 @@ import ink.pengfei.lvguo.ui.widget.CommentsDialog
 import ink.pengfei.lvguo.ui.widget.DanmakuView
 import ink.pengfei.lvguo.ui.widget.FavoriteActions
 import ink.pengfei.lvguo.ui.widget.FocusScrollView
+import ink.pengfei.lvguo.ui.widget.PickerSheet
 import ink.pengfei.lvguo.ui.widget.ProgressTrack
 import ink.pengfei.lvguo.ui.widget.TvDialog
 import org.json.JSONArray
@@ -223,11 +224,6 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var remain: TextView
     private lateinit var speedButton: TextView
     private lateinit var qualityButton: TextView
-    private lateinit var previousButton: TextView
-    private lateinit var nextButton: TextView
-    private lateinit var playButton: TextView
-    private lateinit var rewindButton: TextView
-    private lateinit var forwardButton: TextView
     private lateinit var loadingDetail: TextView
     private lateinit var loadingProgress: ProgressBar
     private var bufferedPercent = 0
@@ -517,7 +513,6 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var feedChannelRow: LinearLayout
     private var feedChannelId = Browse.CH_RECOMMEND
     private var feedChannelsBuilt = false
-    private lateinit var transportRow: LinearLayout
     private lateinit var feedToolsRow: LinearLayout
     private var feedFullscreenButton: TextView? = null
     private var feedShownKey = ""
@@ -664,35 +659,6 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
         hintLp.leftMargin = dp(62)
         deck.addView(readyHint, hintLp)
 
-        val transport = Ui.row(this)
-        transportRow = transport
-        transport.gravity = Gravity.CENTER_VERTICAL
-        transport.clipChildren = false
-        transport.clipToPadding = false
-        previousButton = addControl(transport, "", IconView.PREVIOUS, false) { playAt(index - 1) }
-        rewindButton = addControl(transport, "", IconView.REWIND, false) { seekBy(-10000) }
-        playButton = addControl(transport, "", IconView.PAUSE, false, this::togglePause)
-        forwardButton = addControl(transport, "", IconView.FAST_FORWARD, false) { seekBy(10000) }
-        nextButton = addControl(transport, "", IconView.NEXT, false, this::nextEpisode)
-        for (button in arrayOf(previousButton, rewindButton, playButton, forwardButton, nextButton)) {
-            val lp = button.layoutParams as LinearLayout.LayoutParams
-            lp.width = dp(44)
-            lp.height = dp(44)
-            lp.leftMargin = 0
-            lp.rightMargin = dp(8)
-            button.minHeight = dp(44)
-            button.minWidth = dp(44)
-            button.setPadding(dp(12), 0, dp(12), 0)
-            button.compoundDrawablePadding = 0
-        }
-        previousButton.contentDescription = "上一集"
-        nextButton.contentDescription = "下一集"
-        rewindButton.contentDescription = "快退10秒"
-        forwardButton.contentDescription = "快进10秒"
-        val transportLp = Ui.lp(-1, dp(48))
-        transportLp.topMargin = dp(6)
-        deck.addView(transport, transportLp)
-
         val tools = Ui.row(this)
         feedToolsRow = tools
         tools.gravity = Gravity.CENTER_VERTICAL
@@ -742,7 +708,6 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
         deck.addView(tools, toolsLp)
         if (feedMode) {
             deck.setPadding(dp(12), dp(16), dp(12), dp(8))
-            transportRow.visibility = View.GONE
             feedToolsRow.visibility = View.GONE
             readyHint.visibility = View.GONE
             time.visibility = View.GONE
@@ -884,9 +849,7 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
                 ui.removeCallbacks(hideTask)
             }
             playbackButtonState(button, focus)
-            val iconType = if (button === playButton) {
-                if (paused || ended) IconView.PLAY else IconView.PAUSE
-            } else icon
+            val iconType = icon
             if (verticalTools.contains(button)) iconAbove(button, iconType)
             else Ui.icon(button, iconType, button.currentTextColor, 20)
             if (button === favoriteButton && Store.isFavorite(seriesId)) {
@@ -940,7 +903,8 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
     private fun revealControls() {
         showChrome()
         refreshPauseState()
-        if (centerToggle.visibility == View.VISIBLE) centerToggle.requestFocus() else playButton.requestFocus()
+        if (centerToggle.visibility == View.VISIBLE) centerToggle.requestFocus()
+        else controls.firstOrNull()?.requestFocus()
     }
 
     private fun restoreChrome(visible: Boolean, focus: View?) {
@@ -2348,8 +2312,6 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
     private fun refreshPauseState() {
         PlaybackControl.paused(paused)
         danmaku.setPaused(paused || ended || !firstFrame)
-        playButton.contentDescription = if (ended) "重播本集" else if (paused) "播放" else "暂停"
-        Ui.icon(playButton, if (paused || ended) IconView.PLAY else IconView.PAUSE, playButton.currentTextColor, 20)
         centerToggle.contentDescription = if (ended) "重播本集" else if (paused) "播放" else "暂停"
         centerToggleIcon.setType(if (paused || ended) IconView.PLAY else IconView.PAUSE)
         centerToggleIcon.setColor(if (centerToggle.hasFocus()) Ui.ON_FOCUS else 0xFFFFFFFF.toInt())
@@ -2611,74 +2573,27 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
         options(heading, labels, selected, selected, action)
     }
 
+    /**
+     * 统一的选项弹层（倍速 / 画质 / 更多 / 弹幕设置及其全部子菜单）。
+     *
+     * 实现换成 Compose + AppTheme 的底部弹层，视觉与主壳（miuix 主题）一致；
+     * 对外语义不变：照旧返回一个 Dialog 存进 settingsDialog，isShowing / 返回键 / 恢复控制栏都沿用原逻辑。
+     */
     private fun options(heading: String, labels: List<String>, selected: Int, focus: Int, action: ChoiceAction) {
         settingsDialog?.dismiss()
         val visibleBefore = chromeVisible
         val focusedBefore = focusedView()
         ui.removeCallbacks(hideTask)
-        val dialog = Dialog(this)
-        settingsDialog = dialog
-        Ui.closeOnBack(dialog)
-        val panel = Ui.column(this)
-        Ui.padding(panel, 24f, 20f, 24f, 20f)
-        panel.setBackground(Ui.round(this, Ui.SURFACE, 16f))
-        panel.addView(text(heading, 22f, Ui.TEXT, true))
-        val scroll = FocusScrollView(this)
-        scroll.isFillViewport = false
-        val list = Ui.column(this)
-        Ui.padding(list, 0f, 16f, 0f, 0f)
-        scroll.addView(list)
-        panel.addView(scroll, Ui.lp(-1, 0, 1f))
-        val buttons = ArrayList<View>()
-        for (n in labels.indices) {
-            val choice = n
-            val on = n == selected
-            val row = Ui.row(this)
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.isFocusable = true
-            Ui.padding(row, 18f, 0f, 14f, 0f)
-            if (android.os.Build.VERSION.SDK_INT >= 26) row.setDefaultFocusHighlightEnabled(false)
-            val parts = labels[n].split("\t", limit = 2)
-            val label = text(parts[0], 17f, Ui.TEXT, on)
-            row.addView(label, Ui.lp(0, -2, 1f))
-            val value = if (parts.size > 1) text(parts[1], 15f, Ui.TEXT_3, false) else null
-            if (value != null) {
-                val vl = Ui.lp(-2, -2)
-                vl.rightMargin = dp(8)
-                row.addView(value, vl)
+        var created: Dialog? = null
+        created = PickerSheet.show(
+            this, heading, labels, selected,
+            onPick = { choice -> action.accept(choice) },
+            onDismiss = {
+                if (settingsDialog === created) settingsDialog = null
+                if (!destroyed) restoreChrome(visibleBefore, focusedBefore)
             }
-            val check = IconView(this, IconView.CHECK, 18)
-            check.visibility = if (on) View.VISIBLE else if (value != null) View.GONE else View.INVISIBLE
-            row.addView(check, Ui.lp(dp(18), dp(18)))
-            val paint = Runnable {
-                val focused = row.hasFocus()
-                row.setBackground(if (focused) Ui.round(this, Ui.FOCUS_FILL, 12f) else null)
-                val fg = if (focused) Ui.ON_FOCUS else if (on) Ui.ACCENT_TEXT else Ui.TEXT
-                label.setTextColor(fg)
-                check.setColor(fg)
-                if (value != null) value.setTextColor(if (focused) Ui.ON_FOCUS else Ui.TEXT_3)
-            }
-            paint.run()
-            row.setOnFocusChangeListener { _, _ -> paint.run() }
-            row.setOnClickListener { dialog.dismiss(); action.accept(choice) }
-            val lp = Ui.lp(-1, dp(50))
-            lp.bottomMargin = dp(4)
-            list.addView(row, lp)
-            buttons.add(row)
-        }
-        dialog.setOnDismissListener {
-            if (settingsDialog === dialog) settingsDialog = null
-            if (!destroyed) restoreChrome(visibleBefore, focusedBefore)
-        }
-        dialog.setContentView(panel)
-        Ui.popIn(panel)
-        dialog.show()
-        val window = dialog.window
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-            window.setLayout(min(dp(440), root.width - dp(48)), min(root.height - dp(48), dp(80 + labels.size * 56)))
-        }
-        if (buttons.isNotEmpty()) buttons[max(0, min(focus, buttons.size - 1))].requestFocus()
+        )
+        settingsDialog = created
     }
 
     private fun openSpeed() {
@@ -2800,8 +2715,10 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
     private fun paintFavorite() {
         val on = Store.isFavorite(seriesId)
         favoriteButton.text = if (on) "已追剧" else "追剧"
-        Ui.icon(favoriteButton, IconView.STAR, favoriteButton.currentTextColor, 20)
-        val drawable = favoriteButton.compoundDrawables[0]
+        // 底栏按钮的图标统一在文字上方（iconAbove 写 index=1）。这里必须走同一套，
+        // 否则 Ui.icon 会把图标塞到文字左侧，视觉上就像「点一下就移位了」。
+        iconAbove(favoriteButton, IconView.STAR)
+        val drawable = favoriteButton.compoundDrawables[1]
         if (on && drawable is IconDrawable) drawable.setFilled(true)
         paintFeedActions()
     }
@@ -3861,7 +3778,7 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
             }
             val current = focusedView()
             if (current === centerToggle) {
-                if (key == KeyEvent.KEYCODE_DPAD_DOWN) playButton.requestFocus()
+                if (key == KeyEvent.KEYCODE_DPAD_DOWN) controls.firstOrNull()?.requestFocus()
             } else if (current === timeline) centerToggle.requestFocus()
             else if (controls.contains(current)) {
                 if (feedLayer != null) {
@@ -3890,7 +3807,7 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
         val current = focusedView()
         if (current === centerToggle) return true
         if (isEmbeddedPlaybackHost() && !feedFullscreen && direction == View.FOCUS_LEFT &&
-            (current === previousButton || current === episodeButton)
+            current === episodeButton
         ) {
             exitEmbeddedToNavigation()
             return true
@@ -5253,7 +5170,7 @@ open class PlaybackHostActivity : Activity(), SurfaceHolder.Callback {
             }
             if (found.size < 18) {
                 try {
-                    val cm = Browse.comments(sid, vid, 0)
+                    val cm = Browse.comments(sid, vid, "")
                     val array = cm?.optJSONArray("comment")
                     if (array != null && array.length() > 0) {
                         val seen = HashSet<String>()

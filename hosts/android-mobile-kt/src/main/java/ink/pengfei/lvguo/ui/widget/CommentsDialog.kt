@@ -2,40 +2,98 @@ package ink.pengfei.lvguo.ui.widget
 
 import android.app.Activity
 import android.app.Dialog
-import android.graphics.drawable.GradientDrawable
-import android.os.SystemClock
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
-import android.view.Window
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ink.pengfei.lvguo.App
 import ink.pengfei.lvguo.img.ImageLoader
 import ink.pengfei.lvguo.net.Browse
-import ink.pengfei.lvguo.ui.IconView
+import ink.pengfei.lvguo.net.Session
 import ink.pengfei.lvguo.ui.Ui
-import org.json.JSONArray
+import ink.pengfei.lvguo.ui.compose.T
+import ink.pengfei.lvguo.ui.compose.appColors
 import org.json.JSONObject
 import kotlin.math.abs
 
-/** 剧评底部抽屉：全宽、上圆角、拖拽指示条，从屏幕底部滑入（红果式）。 */
-class CommentsDialog private constructor(private val activity: Activity, private val id: String) {
-    private var episodeId: String? = null
-    private var heading: String? = null
-    private var onDismiss: Runnable? = null
-    private lateinit var dialog: Dialog
-    private lateinit var comments: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var more: TextView
-    private var offset = 0
-    private var busy = false
-    private var hasMore = true
+/**
+ * 剧评 / 分集评论底部抽屉（Compose + miuix 视觉）。
+ *
+ * 与播放页其它弹层共用同一套 AppTheme 调色板与圆角语言；支持真正的游标翻页、
+ * 顶层发表评论、以及对单条评论回复。
+ */
+class CommentsDialog private constructor(
+    private val activity: Activity,
+    private val seriesId: String,
+    private val episodeId: String?,
+    private val heading: String,
+    private val dismissed: Runnable?,
+) {
+    private data class CommentRow(
+        val commentId: String,
+        val name: String,
+        val avatar: String,
+        val text: String,
+        val likes: Long,
+        val mine: Boolean,
+        val replyCount: Long,
+        val replyToName: String? = null,
+    )
+
+    private val main = Handler(Looper.getMainLooper())
+    private val rows = mutableStateListOf<CommentRow>()
+    private val busy = mutableStateOf(false)
+    private val hasMore = mutableStateOf(false)
+    private val total = mutableStateOf(0L)
+    private val hint = mutableStateOf("正在加载…")
+    private val draft = mutableStateOf("")
+    private val sending = mutableStateOf(false)
+    private val replyTo = mutableStateOf<CommentRow?>(null)
     private val seen = HashSet<String>()
+    private var cursor = ""
+    private var endReached = false
+    private lateinit var dialog: Dialog
 
     companion object {
         private val AVATAR_TINTS = intArrayOf(
@@ -45,8 +103,7 @@ class CommentsDialog private constructor(private val activity: Activity, private
 
         @JvmStatic
         fun back(dialog: Dialog) {
-            val close: View? = dialog.window?.decorView?.findViewWithTag("comments_close")
-            if (close != null && !close.hasFocus()) close.requestFocus() else dialog.dismiss()
+            dialog.dismiss()
         }
 
         @JvmStatic
@@ -62,17 +119,14 @@ class CommentsDialog private constructor(private val activity: Activity, private
             title: String?,
             dismiss: Runnable?
         ): Dialog {
-            val d = CommentsDialog(activity, id)
-            d.episodeId = episodeId
-            d.heading = title
-            d.onDismiss = dismiss
+            val d = CommentsDialog(activity, id, episodeId, title ?: "剧评", dismiss)
             d.open()
             return d.dialog
         }
 
         /** 圆形真实头像；图片到达前显示按名字着色的首字，加载失败也不会空着。 */
         @JvmStatic
-        fun avatar(c: android.content.Context, name: String, url: String?, sizeDp: Int): View {
+        fun avatar(c: Context, name: String, url: String?, sizeDp: Int): View {
             val frame = RoundFrame(c, sizeDp / 2f)
             var hash = 0
             for (i in name.indices) hash += name[i].code
@@ -96,159 +150,361 @@ class CommentsDialog private constructor(private val activity: Activity, private
     }
 
     private fun open() {
-        dialog = Dialog(activity)
-        val panel = Ui.column(activity)
-        Ui.padding(panel, 10f, 20f, 24f, 18f)
-        val radius = Ui.dp(activity, 18f).toFloat()
-        val bg = GradientDrawable()
-        bg.setColor(Ui.SURFACE)
-        bg.cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-        panel.background = bg
-        val handle = View(activity)
-        val pill = GradientDrawable()
-        pill.setColor(Ui.SEPARATOR)
-        pill.cornerRadius = Ui.dp(activity, 2f).toFloat()
-        handle.background = pill
-        val handleRow = Ui.row(activity)
-        handleRow.gravity = Gravity.CENTER
-        Ui.padding(handleRow, 0f, 0f, 0f, 10f)
-        handleRow.addView(handle, Ui.lp(Ui.dp(activity, 36f), Ui.dp(activity, 4f)))
-        panel.addView(handleRow, Ui.lp(-1, -2))
-        val head = Ui.row(activity)
-        head.addView(Ui.text(activity, heading ?: "", 21f, Ui.TEXT, true), Ui.lp(0, -2, 1f))
-        val close = Ui.action(activity, "关闭", IconView.CLOSE, false)
-        close.setTag("comments_close")
-        close.setOnClickListener { dialog.dismiss() }
-        head.addView(close, Ui.lp(-2, Ui.dp(activity, 44f)))
-        panel.addView(head)
-        status = Ui.text(activity, "正在加载…", 12f, Ui.TEXT_3, false)
-        Ui.padding(status, 0f, 10f, 0f, 12f)
-        panel.addView(status)
-        val scroll = FocusScrollView(activity)
-        scroll.isVerticalScrollBarEnabled = false
-        comments = Ui.column(activity)
-        scroll.addView(comments)
-        panel.addView(scroll, Ui.lp(-1, 0, 1f))
-        val openedAt = SystemClock.uptimeMillis()
-        val backPressed = booleanArrayOf(false)
-        dialog.setOnKeyListener { _, key, event ->
-            if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_ESCAPE && key != KeyEvent.KEYCODE_BUTTON_B) {
-                return@setOnKeyListener false
-            }
-            if (event.downTime < openedAt) return@setOnKeyListener true
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) backPressed[0] = true
-            if (event.action == KeyEvent.ACTION_UP) {
-                val fresh = backPressed[0] && !event.isCanceled
-                backPressed[0] = false
-                if (fresh) back(dialog)
-            }
-            true
+        dialog = showComposeSheet(
+            activity,
+            onBlankTap = { dialog.dismiss() },
+            onDismiss = { dismissed?.run() },
+        ) {
+            Body()
         }
-        more = Ui.action(activity, "继续加载", -1, false)
-        more.setOnClickListener { load() }
-        panel.addView(more, Ui.lp(-1, Ui.dp(activity, 44f)))
-        dialog.setOnDismissListener { onDismiss?.run() }
-        dialog.setContentView(panel)
         dialog.show()
-        val window: Window? = dialog.window
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-            window.setGravity(Gravity.BOTTOM)
-            window.setLayout(-1, (activity.resources.displayMetrics.heightPixels * 0.72f).toInt())
-        }
-        panel.translationY = (1 shl 14).toFloat()
-        panel.post {
-            panel.translationY = panel.height.toFloat()
-            panel.animate().translationY(0f).setDuration(240)
-                .setInterpolator(DecelerateInterpolator(1.4f)).start()
-        }
-        close.requestFocus()
         load()
     }
 
+    // ---------------------------------------------------------------- 数据
+
     private fun load() {
-        if (busy || !hasMore) return
-        busy = true
-        more.text = "正在加载…"
+        if (busy.value || endReached) return
+        busy.value = true
+        hint.value = "正在加载…"
+        val at = cursor
         App.io().execute {
-            try {
-                val data = Browse.comments(id, episodeId, offset)
-                if (data == null) {
-                    activity.runOnUiThread {
-                        if (!dialog.isShowing) return@runOnUiThread
-                        busy = false
-                        status.text = "评论请求未完成，请重试"
-                        more.text = "重试加载"
-                    }
-                    return@execute
+            val data = try {
+                Browse.comments(seriesId, episodeId, at)
+            } catch (error: Throwable) {
+                message("评论加载失败", error)
+                main.post {
+                    busy.value = false
+                    hint.value = error.message ?: "评论加载失败，点这里重试"
                 }
-                activity.runOnUiThread {
-                    if (!dialog.isShowing) return@runOnUiThread
-                    busy = false
-                    offset = data.optInt("next_offset", offset)
-                    hasMore = data.optBoolean("has_more")
-                    val rows: JSONArray? = data.optJSONArray("comment")
-                    rows?.let { arr ->
-                        for (n in 0 until arr.length()) {
-                            val row = arr.optJSONObject(n) ?: continue
-                            if (!seen.add(row.optString("comment_id"))) continue
-                            val card = Ui.column(activity)
-                            Ui.padding(card, 10f, 16f, 10f, 16f)
-                            card.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                            card.isFocusable = true
-                            card.setOnFocusChangeListener { v, focus ->
-                                v.background = if (focus) Ui.round(activity, Ui.FILL, 16f) else null
-                            }
-                            val user = row.optJSONObject("user_info")
-                            val name = if (user == null) "观众" else user.optString("user_name", "观众")
-                            val score = row.optString("score", "")
-                            val avatarUrl = if (user == null) "" else user.optString("user_avatar", user.optString("expand_user_avatar", ""))
-                            val head = Ui.row(activity)
-                            head.gravity = Gravity.CENTER_VERTICAL
-                            head.addView(avatar(activity, name, avatarUrl, 36), Ui.lp(Ui.dp(activity, 36f), Ui.dp(activity, 36f)))
-                            val who = Ui.column(activity)
-                            who.addView(Ui.text(activity, name, 14f, Ui.TEXT, true))
-                            who.addView(
-                                Ui.text(
-                                    activity,
-                                    (if (score.isEmpty()) "" else "$score 分  ·  ") + row.optInt("digg_count") + " 赞",
-                                    12f, Ui.TEXT_3, false
-                                )
-                            )
-                            val wl = Ui.lp(0, -2, 1f)
-                            wl.leftMargin = Ui.dp(activity, 12f)
-                            head.addView(who, wl)
-                            card.addView(head)
-                            val body = Ui.text(activity, "", 16f, Ui.TEXT, false)
-                            val content = Browse.commentText(row)
-                            CommentEmoji.bind(
-                                body,
-                                if (content.trim().isEmpty())
-                                    (if (Browse.commentImages(row).length() > 0) "[图片评论]" else "该评论内容暂不可用")
-                                else content
-                            )
-                            body.setLineSpacing(Ui.dp(activity, 4f).toFloat(), 1f)
-                            Ui.padding(body, 0f, 8f, 0f, 0f)
-                            card.addView(body)
-                            val lp = Ui.lp(-1, -2)
-                            lp.bottomMargin = Ui.dp(activity, 12f)
-                            comments.addView(card, lp)
-                            val divider = View(activity)
-                            divider.setBackgroundColor(Ui.SEPARATOR)
-                            comments.addView(divider, Ui.lp(-1, Ui.dp(activity, 1f)))
-                        }
-                    }
-                    status.text = "共 ${data.optLong("comment_cnt")} 条评论 · 已加载 ${seen.size} 条"
-                    more.text = if (hasMore) "继续加载" else "剧评已全部加载"
+                return@execute
+            }
+            if (data == null) {
+                main.post {
+                    busy.value = false
+                    hint.value = "评论加载失败，点这里重试"
                 }
-            } catch (error: Exception) {
-                activity.runOnUiThread {
-                    if (!dialog.isShowing) return@runOnUiThread
-                    busy = false
-                    status.text = "评论请求未完成，请重试"
-                    more.text = "重试加载"
+                return@execute
+            }
+            val next = data.optString("next_cursor").orEmpty()
+            val more = data.optBoolean("has_more", false) && next.isNotEmpty() && next != at
+            val added = ArrayList<CommentRow>()
+            val arr = data.optJSONArray("comment")
+            if (arr != null) {
+                for (n in 0 until arr.length()) {
+                    val it = arr.optJSONObject(n) ?: continue
+                    val cid = it.optString("comment_id")
+                    if (cid.isEmpty() || !seen.add(cid)) continue
+                    added.add(row(it))
+                }
+            }
+            main.post {
+                busy.value = false
+                rows.addAll(added)
+                cursor = next
+                hasMore.value = more
+                endReached = !more
+                total.value = data.optLong("comment_cnt", rows.size.toLong())
+                hint.value = when {
+                    rows.isEmpty() -> "还没有评论，来说两句"
+                    more -> "继续加载"
+                    else -> if (total.value > rows.size) "已加载 ${rows.size} / ${total.value} 条" else "已全部加载"
                 }
             }
         }
+    }
+
+    private fun row(it: JSONObject): CommentRow {
+        val user = it.optJSONObject("user_info")
+        val name = user?.optString("user_name").orEmpty().ifEmpty { "观众" }
+        val avatar = user?.optString("user_avatar").orEmpty()
+        return CommentRow(
+            commentId = it.optString("comment_id"),
+            name = name,
+            avatar = avatar,
+            text = Browse.commentText(it),
+            likes = it.optLong("digg_count"),
+            mine = it.optBoolean("is_mine"),
+            replyCount = it.optLong("reply_count"),
+        )
+    }
+
+    private fun send() {
+        val text = draft.value.trim()
+        if (text.isEmpty() || sending.value) return
+        val target = replyTo.value
+        sending.value = true
+        hint.value = if (target == null) "正在发布…" else "正在回复…"
+        App.io().execute {
+            val res = try {
+                if (target == null) Browse.sendComment(seriesId, episodeId, text)
+                else Browse.replyComment(seriesId, episodeId, target.commentId, text)
+            } catch (error: Throwable) {
+                main.post {
+                    sending.value = false
+                    hint.value = error.message ?: "发送失败"
+                }
+                return@execute
+            }
+            val profile = Session.profile()
+            main.post {
+                sending.value = false
+                if (res == null) {
+                    hint.value = "发送失败，请重试"
+                    return@post
+                }
+                val id = res.optString("id").orEmpty()
+                if (id.isNotEmpty()) seen.add(id)
+                val mine = CommentRow(
+                    commentId = id.ifEmpty { "local_${System.currentTimeMillis()}" },
+                    name = res.optString("user").orEmpty().ifEmpty { profile.name.ifEmpty { "我" } },
+                    avatar = res.optString("avatar").orEmpty().ifEmpty { profile.avatar },
+                    text = res.optString("text").orEmpty().ifEmpty { text },
+                    likes = 0,
+                    mine = true,
+                    replyCount = 0,
+                    replyToName = target?.name,
+                )
+                rows.add(0, mine)
+                draft.value = ""
+                replyTo.value = null
+                hint.value = if (target == null) "已发布" else "已回复 @${target.name}"
+            }
+        }
+    }
+
+    private fun message(tag: String, error: Throwable) {
+        android.util.Log.w("LvguoComments", "$tag: ${error.message}")
+    }
+
+    // ---------------------------------------------------------------- 界面
+
+    @Composable
+    private fun Body() {
+        val c = appColors()
+        val listState = rememberLazyListState()
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        LaunchedEffect(lastVisible, rows.size, hasMore.value) {
+            if (rows.isNotEmpty() && hasMore.value && !busy.value && lastVisible >= rows.size - 2) load()
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(c.separator)
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T(heading, 20, c.text, true)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.surface2)
+                        .clickable { dialog.dismiss() }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) { T("关闭", 13, c.text2) }
+            }
+            // 顶部这行既是状态也是入口：看到「继续加载」时用户会想直接点它，
+            // 所以未在加载中就允许点击触发下一页。
+            T(
+                hint.value, 12, c.text3,
+                modifier = Modifier
+                    .padding(start = 20.dp, top = 2.dp, bottom = 6.dp)
+                    .clickable(enabled = !busy.value) {
+                        if (endReached && !busy.value) endReached = false
+                        load()
+                    }
+            )
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                items(rows, key = { it.commentId }) { row ->
+                    CommentItem(row) { replyTo.value = row }
+                    Box(Modifier.fillMaxWidth().padding(start = 62.dp).height(1.dp).background(c.separator.copy(alpha = 0.55f)))
+                }
+                item {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(c.surface2)
+                                .clickable(enabled = !busy.value) {
+                                    if (endReached && busy.value.not()) endReached = false
+                                    load()
+                                }
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                        ) { T(hint.value, 13, c.text2) }
+                    }
+                }
+            }
+
+            InputBar()
+        }
+    }
+
+    @Composable
+    private fun CommentItem(row: CommentRow, onReply: () -> Unit) {
+        val c = appColors()
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)) {
+            AvatarView(row.name, row.avatar, 34)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(row.name, 13, c.text2, true, maxLines = 1)
+                    if (row.mine) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(c.tint)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) { T("我", 10, c.accent, true) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    T(
+                        "回复", 12, c.text3,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onReply() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                if (row.replyToName != null) {
+                    T("回复 @${row.replyToName}", 12, c.accent, modifier = Modifier.padding(bottom = 2.dp))
+                }
+                EmojiText(
+                    text = if (row.text.isBlank()) "[图片评论]" else row.text,
+                    color = Ui.TEXT,
+                )
+                if (row.likes > 0 || row.replyCount > 0) {
+                    Spacer(Modifier.height(5.dp))
+                    val meta = buildString {
+                        if (row.likes > 0) append("${row.likes} 赞")
+                        if (row.replyCount > 0) {
+                            if (isNotEmpty()) append("  ·  ")
+                            append("${row.replyCount} 条回复")
+                        }
+                    }
+                    T(meta, 11, c.text3)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun InputBar() {
+        val c = appColors()
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(c.surface)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+        ) {
+            val target = replyTo.value
+            if (target != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    T("回复 @${target.name}", 12, c.accent, modifier = Modifier.weight(1f), maxLines = 1)
+                    T(
+                        "取消", 12, c.text3,
+                        modifier = Modifier.clickable { replyTo.value = null }.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.surface2)
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = draft.value,
+                    onValueChange = { if (it.length <= 200) draft.value = it },
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                    textStyle = TextStyle(fontSize = 14.sp, color = c.text),
+                    cursorBrush = SolidColor(c.accent),
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (draft.value.isEmpty()) {
+                                T(if (target == null) "说点什么…" else "回复 @${target.name}…", 14, c.text3)
+                            }
+                            inner()
+                        }
+                    },
+                )
+                val enabled = draft.value.isNotBlank() && !sending.value
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (enabled) c.accent else c.separator)
+                        .clickable(enabled = enabled) { send() }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    T(
+                        when {
+                            sending.value -> "发送中"
+                            target != null -> "回复"
+                            else -> "发送"
+                        },
+                        13, if (enabled) Color(Ui.ON_ACCENT) else c.text3, true,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AvatarView(name: String, url: String, size: Int) {
+        AndroidView(
+            factory = { ctx -> avatar(ctx, name, url, size) },
+            modifier = Modifier.size(size.dp),
+        )
+    }
+
+    @Composable
+    private fun EmojiText(text: String, color: Int) {
+        AndroidView(
+            factory = { ctx ->
+                TextView(ctx).apply {
+                    setTextColor(color)
+                    textSize = 14.5f
+                    setLineSpacing(Ui.dp(ctx, 4f).toFloat(), 1f)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                }
+            },
+            update = { view ->
+                view.setTextColor(color)
+                CommentEmoji.bind(view, text)
+            },
+        )
     }
 }

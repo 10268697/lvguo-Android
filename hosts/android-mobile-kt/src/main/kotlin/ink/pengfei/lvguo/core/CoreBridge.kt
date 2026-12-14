@@ -47,7 +47,9 @@ object CoreBridge {
     @Synchronized
     fun init(ctx: Context) {
         if (initialized) return
-        CoreLoader.invalidateHot(ctx)
+        // 注意：这里绝不能无条件清空热更包。
+        // 冷启动时清空会让「下载热更 → 提示重启 → 重启后热更被删 → 仍跑内置基线 → 再次提示更新」形成死循环。
+        // 热更包是否有资格加载，统一由 CoreLoader.ensureLoaded() 判断（版本不新 / 文件不完整 / 连续失败 2 次 / load 异常都会自动清理）。
         CoreLoader.ensureLoaded(ctx)
 
         val abi = try {
